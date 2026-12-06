@@ -105,12 +105,13 @@ def _gauge_fig(weighted_ratio: Optional[float]):
 
 # Pasma Fear & Greed — tinty COLOR_MET/COLOR_UNMET, żeby zegar mówił tym samym
 # językiem co karty (strach = zielony po stronie dna, chciwość = czerwony).
+# Krycie mocne (0.75/0.40): to PASMA niosą znaczenie, cienki pasek tylko wskazuje.
 _FNG_BANDS = (
-    "rgba(31,157,85,0.45)",    # skrajny strach — sygnał dna
-    "rgba(31,157,85,0.20)",    # strach
+    "rgba(31,157,85,0.75)",    # skrajny strach — sygnał dna
+    "rgba(31,157,85,0.40)",    # strach
     "#23272f",                 # neutralnie
-    "rgba(192,86,59,0.20)",    # chciwość
-    "rgba(192,86,59,0.45)",    # skrajna chciwość
+    "rgba(192,86,59,0.40)",    # chciwość
+    "rgba(192,86,59,0.75)",    # skrajna chciwość
 )
 
 
@@ -120,13 +121,15 @@ def fng_gauge_fig(value: Optional[float], fear_threshold: float = 25,
     value is None -> pokaż 0 z adnotacją (jak `_gauge_fig`)."""
     import plotly.graph_objects as go
     missing = value is None or value != value  # None albo NaN
-    # Sam gauge, bez liczby — wartość jest już w nagłówku karty (btt-card-val).
+    # Sam gauge, bez liczby — wartość jest podpisana pod zegarem w nagłówku
+    # i w karcie F&G. Cienki, neutralny pasek na tle wyraźnych pasm.
     fig = go.Figure(go.Indicator(
         mode="gauge",
         value=0 if missing else float(value),
         gauge={
-            "axis": {"range": [0, 100], "tickcolor": "#9aa0aa"},
-            "bar": {"color": T.ACCENT, "thickness": 0.7},
+            "axis": {"range": [0, 100], "tickcolor": "#9aa0aa",
+                     "tickvals": [0, 25, 50, 75, 100], "tickfont": {"size": 9}},
+            "bar": {"color": "rgba(250,250,250,0.9)", "thickness": 0.18},
             "borderwidth": 0,
             "steps": [
                 {"range": [0, fear_threshold], "color": _FNG_BANDS[0]},
@@ -137,14 +140,15 @@ def fng_gauge_fig(value: Optional[float], fear_threshold: float = 25,
             ],
             # Znacznik = próg dna (F&G < 25 = pasmo Extreme Fear).
             "threshold": {
-                "line": {"color": T.COLOR_MET, "width": 3},
+                "line": {"color": T.COLOR_MET, "width": 5},
                 "thickness": 0.85,
                 "value": fear_threshold,
             },
         },
     ))
     fig.update_layout(
-        height=170, margin=dict(l=15, r=15, t=10, b=0),
+        # Marginesy boczne 40 px — etykiety 0 i 100 nie są ucinane w wąskiej kolumnie.
+        height=200, margin=dict(l=40, r=40, t=5, b=25),
         paper_bgcolor="rgba(0,0,0,0)", font={"color": "#FAFAFA"},
     )
     if missing:
@@ -196,14 +200,50 @@ def _gauge_column(result: Any, title: str, note: str, key: str) -> None:
         st.caption(f"⚠️ {missing} wskaźnik(i) bez danych — nie wliczają się do licznika.")
 
 
+def _find_indicator(result: Any, name: str) -> Optional[Any]:
+    """Wiersz wskaźnika z wyniku composite (albo None, gdy go nie ma)."""
+    for ind in getattr(result, "indicators", None) or []:
+        if ind.indicator == name:
+            return ind
+    return None
+
+
+def _fng_column(bottom: Any) -> None:
+    """Trzecia kolumna nagłówka: zegar Fear & Greed.
+
+    Wartość i próg pochodzą z wiersza `fear_greed` wyniku DNA (ta sama liczba,
+    co w karcie). Gdy wiersza brak w configu — zegar na 0 z adnotacją
+    „brak danych", próg domyślny 25 (nagłówek się nie składa)."""
+    ind = _find_indicator(bottom, "fear_greed")
+    value = None if ind is None else ind.value
+    thr = 25 if ind is None or ind.threshold_value is None else ind.threshold_value
+    st.markdown("<div style='text-align:center'><b>Fear &amp; Greed</b></div>",
+                unsafe_allow_html=True)
+    st.plotly_chart(
+        fng_gauge_fig(value, fear_threshold=thr),
+        use_container_width=True,
+        config={"displayModeBar": False},
+        key="fng_gauge_header",
+    )
+    if value is not None and value == value:
+        st.markdown(
+            f"<div style='text-align:center' class='btt-muted'>"
+            f"teraz {T.format_value('fear_greed', value)} · próg dna &lt; {thr:g}</div>",
+            unsafe_allow_html=True,
+        )
+
+
 def dual_composite_summary(bottom: Any, top: Any) -> None:
     """krok 17: dwa zegary obok siebie — DNO (okno zakupu) | SZCZYT (okno wyjścia).
-    Oba pokazują wynik ważony 0–100%; twarde liczniki w podpisach."""
-    col_b, col_t = st.columns(2)
+    Oba pokazują wynik ważony 0–100%; twarde liczniki w podpisach.
+    Krok 21b: trzecia, węższa kolumna — zegar Fear & Greed."""
+    col_b, col_t, col_f = st.columns([0.4, 0.4, 0.2])
     with col_b:
         _gauge_column(bottom, f"🟢 {T.GAUGE_BOTTOM_TITLE}", T.COMPOSITE_NOTE, "bottom")
     with col_t:
         _gauge_column(top, f"🔴 {T.GAUGE_TOP_TITLE}", T.COMPOSITE_NOTE_TOP, "top")
+    with col_f:
+        _fng_column(bottom)
 
 
 # --------------------------------------------------------------------------- #
@@ -211,28 +251,24 @@ def dual_composite_summary(bottom: Any, top: Any) -> None:
 # --------------------------------------------------------------------------- #
 def indicator_grid(result: Any, columns: int = 3, title: str = T.SECTION_SIGNALS,
                    threshold_prefix: str = "próg dna:",
-                   help_map: Optional[dict] = None,
-                   fng_gauge: bool = False) -> None:
+                   help_map: Optional[dict] = None) -> None:
     """Siatka kart wskaźników. Od kroku 17 parametryzowana (strony top/macro
     podają własny tytuł, prefiks progu i mapę pomocy) — wywołanie bez
-    argumentów zachowuje się jak przed krokiem 17 (strona dna).
-    `fng_gauge=True` dokłada zegar nastroju do karty `fear_greed`."""
+    argumentów zachowuje się jak przed krokiem 17 (strona dna)."""
     st.subheader(title)
     indicators = [i for i in result.indicators if i.active]
     inactive = [i for i in result.indicators if not i.active]
     cols = st.columns(columns)
     for idx, ind in enumerate(indicators):
         _indicator_card(cols[idx % columns], ind, threshold_prefix,
-                        help_map if help_map is not None else T.INDICATOR_HELP,
-                        fng_gauge=fng_gauge)
+                        help_map if help_map is not None else T.INDICATOR_HELP)
     if inactive:
         st.caption("Nieaktywne progi (poza composite): "
                    + ", ".join(i.label for i in inactive))
 
 
 def _indicator_card(container, ind: Any, threshold_prefix: str = "próg dna:",
-                    help_map: Optional[dict] = None,
-                    fng_gauge: bool = False) -> None:
+                    help_map: Optional[dict] = None) -> None:
     color = _met_color(ind.met)
     label_met = T.MET_LABEL[ind.met]
     # Stopniowy F&G: spełniony, ale z wkładem częściowym (0 < contribution < weight).
@@ -254,15 +290,6 @@ def _indicator_card(container, ind: Any, threshold_prefix: str = "próg dna:",
             f"<div class='btt-card-thr'>{threshold_prefix} {thr_str}</div>",
             unsafe_allow_html=True,
         )
-        if fng_gauge and ind.indicator == "fear_greed":
-            st.plotly_chart(
-                fng_gauge_fig(ind.value, fear_threshold=(ind.threshold_value
-                                                         if ind.threshold_value is not None
-                                                         else 25)),
-                use_container_width=True,
-                config={"displayModeBar": False},
-                key="fng_gauge_card",
-            )
         if help_txt:
             st.caption(help_txt)
 
@@ -372,11 +399,12 @@ def history_charts(history_df: Any) -> None:
                             config={"displayModeBar": False})
         _line([("mvrv_z_score", "MVRV Z", "#f5c451"),
                ("nupl", "NUPL", "#9b8cff")], "MVRV Z / NUPL")
+    with c2:
+        # F&G ma własny przebieg na prawej osi wykresu ceny — osobny wykres zbędny.
+        # Pi Cycle po prawej, żeby kolumny były równe (2 | 3).
         _line([("price_usd", "Cena BTC", T.ACCENT),
                ("ma_111d", "111DMA", "#5fd3a3"),
                ("_pi_2x350", "2× 350DMA", "#ff8c6b")], "Pi Cycle Top (111DMA vs 2× 350DMA)")
-    with c2:
-        # F&G ma własny przebieg na prawej osi wykresu ceny — osobny wykres zbędny.
         _line([("whale_ratio", "Whale Ratio (ref.)", "#ff8c6b")], "Whale Ratio (referencyjnie)")
         _line([("fed_funds_rate", "Stopa Fed", "#f5c451"),
                ("dxy_proxy", "Dollar index (proxy)", "#6fb1ff"),
