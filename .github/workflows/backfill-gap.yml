@@ -1,0 +1,70 @@
+# Uzupelnianie luk w historii indicator_readings (krok 22).
+# Uruchamiany WYLACZNIE recznie (Actions -> backfill-gap -> Run workflow) — np. po
+# okresie, w ktorym GitHub wylaczyl cron `ingest-daily` za brak aktywnosci w repo.
+#
+# Zapis jest insert-only: wstawiane sa tylko dni, ktorych w BigQuery nie ma;
+# istniejacych wierszy nie da sie nadpisac. Domyslnie tryb PODGLADU (dry_run) —
+# najpierw obejrzyj log, potem uruchom ponownie z odznaczonym "dry_run".
+#
+# Repo jest PUBLICZNE: tylko workflow_dispatch (bez pull_request), minimalne
+# uprawnienia, parametry przekazywane przez env (nie wklejane do komendy).
+name: backfill-gap
+
+on:
+  workflow_dispatch:
+    inputs:
+      start:
+        description: "Od (YYYY-MM-DD). Puste = 60 dni przed koncem zakresu"
+        required: false
+        default: ""
+      end:
+        description: "Do (YYYY-MM-DD). Puste = wczoraj"
+        required: false
+        default: ""
+      dry_run:
+        description: "Tylko podglad — bez zapisu do BigQuery"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+# Wlasna grupa (nie wspolna z ingest-daily): backfill wstawia wylacznie dni PRZESZLE,
+# cron zapisuje dzisiejszy — nie koliduja, a wspolna grupa moglaby anulowac
+# oczekujacy przebieg crona. Dwa backfille naraz nie maja sensu, stad kolejka.
+concurrency:
+  group: backfill-gap
+  cancel-in-progress: false
+
+jobs:
+  backfill:
+    runs-on: ubuntu-latest
+    env:
+      GCP_PROJECT_ID: btc-bottom-tracker-498120
+      BQ_DATASET: btc_tracker
+      BQ_LOCATION: EU
+      APP_MODE: live
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - name: Install deps
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+      - name: Write SA key
+        env:
+          GCP_SA_KEY: ${{ secrets.GCP_SA_KEY }}
+        # Klucz zapisywany Z ENV (nie inline w komendzie) — nie trafia do logow.
+        run: printf '%s' "$GCP_SA_KEY" > "${RUNNER_TEMP}/sa.json"
+      - name: Backfill gap
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/sa.json
+          # Bez sekretu FRED pola makro w uzupelnianych dniach zostaja puste (warning).
+          FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
+          BTT_START: ${{ inputs.start }}
+          BTT_END: ${{ inputs.end }}
+          BTT_DRY_RUN: ${{ inputs.dry_run && '1' || '0' }}
+        run: python scripts/backfill_gap.py
