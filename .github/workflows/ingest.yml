@@ -51,6 +51,8 @@ jobs:
           # nie jest ustawiony, env jest pusty -> ingest dziala, pola makro
           # pozostaja puste (warning w logu) — nie blokuje crona.
           FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
+          # Krok 26: przeplywy spot ETF (SoSoValue). Pusty sekret = ETF z arkusza.
+          SOSOVALUE_API_KEY: ${{ secrets.SOSOVALUE_API_KEY }}
         run: python src/ingestion/run_ingest.py
       - name: Check alerts (Issue -> mail)
         # Krok 20: porownaj dzis vs poprzedni odczyt; przy zmianie sygnalow/transz

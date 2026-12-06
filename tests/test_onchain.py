@@ -148,6 +148,7 @@ def _stub_sources(monkeypatch, ri):
     monkeypatch.setattr(ri.fear_greed_api, "fetch_fear_greed",
                         lambda: type("FG", (), {"value": None, "warnings": []})())
     monkeypatch.setattr(ri.fred_api, "get_macro", lambda: fa.MacroData())
+    monkeypatch.setattr(ri.etf_flows_api, "get_etf_flows", lambda: ri.etf_flows_api.EtfFlows())
 
 
 def _stub_sheet(monkeypatch, ri, manual: dict):

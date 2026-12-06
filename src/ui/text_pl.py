@@ -82,7 +82,7 @@ INDICATOR_HELP_MACRO = {
     "fed_funds_delta_3m": "Zmiana stopy Fed vs ~3 mies. — dodatnia = zacieśnianie (FRED DFF).",
     "dxy_delta_3m": "Zmiana broad dollar index vs ~3 mies. — dodatnia = mocniejszy dolar (FRED).",
     "m2_yoy": "Dynamika podaży M2 r/r — ujemna = kurcząca się płynność (FRED M2SL).",
-    "etf_flows_usd_7d": "Przepływy netto ETF spot BTC 7d — ujemne = odpływy (wpis ręczny).",
+    "etf_flows_usd_7d": "Przepływy netto ETF spot BTC 7d — ujemne = odpływy. Automatycznie z SoSoValue (gdy jest klucz), inaczej z arkusza.",
 }
 
 # krok 23: baner „automat stoi". Link prowadzi wprost do workflow dziennego ingestu;

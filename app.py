@@ -118,6 +118,14 @@ def _load_live() -> dict:
             reading["nupl"] = oc.nupl
     except Exception as exc:
         warnings.append(f"Coin Metrics niedostępne ({exc}) — MVRV Z/NUPL z arkusza.")
+    try:                                      # krok 26: przepływy ETF 7d (SoSoValue)
+        import etf_flows_api
+        etf = etf_flows_api.get_etf_flows()
+        warnings += etf.warnings
+        if etf.etf_flows_usd_7d is not None:
+            reading["etf_flows_usd_7d"] = etf.etf_flows_usd_7d
+    except Exception as exc:
+        warnings.append(f"SoSoValue niedostępne ({exc}) — przepływy ETF z arkusza.")
 
     # 3) Historia z BigQuery (pod wykresy) — opcjonalna
     history_ok = True

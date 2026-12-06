@@ -16,7 +16,8 @@ Pola AUTO (price_usd, ma_200w, fear_greed) celowo zostawiamy puste — dociaga j
 
 Krok 24: MVRV Z i NUPL licza sie AUTOMATYCZNIE (Coin Metrics) w cronie i w aplikacji.
 --mvrv/--nupl zostaja jako FALLBACK — uzywane tylko, gdy Coin Metrics nie odpowie.
-W petli tygodniowej wystarczy juz tylko --whale (i ewentualnie --etf-flows).
+Krok 26: --etf-flows tez jest FALLBACKIEM (auto z SoSoValue, gdy ustawiony
+SOSOVALUE_API_KEY). W petli tygodniowej zostaje recznie tylko --whale.
 
 Poswiadczenia (tak samo jak reszta aplikacji — klucz NIGDY na sztywno w kodzie):
   GOOGLE_APPLICATION_CREDENTIALS = sciezka do pliku klucza JSON, lub
