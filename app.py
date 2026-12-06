@@ -34,6 +34,7 @@ import config                      # src/config.py
 import composite                   # src/logic/composite.py
 import dca                         # src/logic/dca.py
 import exit_plan                   # src/logic/exit_plan.py (krok 17)
+import cycle_projection            # src/logic/cycle_projection.py (krok 28)
 import pipeline_health             # src/logic/pipeline_health.py (krok 23)
 import components as ui            # src/ui/components.py
 import text_pl as T               # src/ui/text_pl.py
@@ -254,6 +255,20 @@ def main() -> None:
     ui.exit_panel(exit_state)
     st.divider()
 
+    # --- Projekcja cykliczna (krok 28) — KONTEKST, poza composite dna/szczytu ---
+    cycle_warnings: list[str] = []
+    try:
+        cyc_state = cycle_projection.compute_cycle_projection(
+            cycle_projection.load_cycle_history(), current_price=current_price,
+            as_of=date.today(), price_history=data["history_df"])
+        ui.cycle_projection_panel(cyc_state,
+                                  cycle_projection.position_text(cyc_state),
+                                  cycle_projection.next_peak_vs_ath_text(cyc_state))
+        cycle_warnings = list(cyc_state.warnings)
+    except Exception as exc:   # zły/brakujący config cykli nie może wywalić strony
+        cycle_warnings = [f"Projekcja cykliczna niedostępna ({exc})."]
+    st.divider()
+
     # --- Wykresy ---
     ui.history_charts(data["history_df"])
 
@@ -261,6 +276,7 @@ def main() -> None:
     ui.warnings_block(
         list(result.warnings) + list(top_result.warnings) + list(macro_result.warnings)
         + list(data["warnings"]) + list(dca_state.warnings) + list(exit_state.warnings)
+        + cycle_warnings
     )
     ui.footer(composite.DISCLAIMER)
     if not settings.is_demo:
