@@ -1,7 +1,7 @@
 # STATUS / Handover — BTC Bottom Tracker
 
 > Plik przekazania stanu między czatami w Projekcie. **Stan na 2026-12-06: kroki 00–25
-> w kodzie, 218 testów zielonych.** Dashboard działa w trybie LIVE na Streamlit Community
+> w kodzie, 221 testów zielonych.** Dashboard działa w trybie LIVE na Streamlit Community
 > Cloud: https://btc-bottom-tracker-n5nan3lmjyvhyhcwprxqer.streamlit.app/ — repo PUBLICZNE.
 > Warstwa sprzedaży + makro (v13, kroki 13–19) działa na live od ~września 2026 (alerty
 > licznika szczytu #5/#6). Cron `ingest-daily` codziennie dopisuje odczyt do BigQuery;
@@ -352,6 +352,16 @@
         (to też ruchy ETF/custodianów, zmiany portfeli giełd), a `whale_accumulating` jest
         oceną jakościową — proxy z flow dawałoby fałszywą pewność. Zostaje ręczna flaga.
       - Testy: `tests/test_etf_flows.py` (11). **218 testów zielonych.**
+      - **WERYFIKACJA NA ŻYWO (2026-12-06, ręczny `ingest-daily` po dodaniu klucza):**
+        ETF 7d −1.80 mld USD, MVRV Z −0.29 (bitbo −0.27), NUPL −0.209 — wszystko z API.
+- [x] **27 — Alerty transz: plany z arkusza** — ZROBIONE (2026-12-06):
+      - **Problem:** w BigQuery nie istnieje external `dca_tranches_ext`, więc
+        `check_alerts` po cichu pomijał alerty o „gotowych" transzach DCA (log:
+        `404 … dca_tranches_ext was not found`). Dashboard działał, bo czyta arkusz.
+      - **Fix:** `check_alerts._load_plans()` czyta plany DCA i sprzedaży NAJPIERW
+        z arkusza (gspread — to samo źródło co dashboard), BQ external = fallback.
+        Nie trzeba odtwarzać tabel external.
+      - Testy: `tests/test_check_alerts_plans.py` (3). **221 testów zielonych.**
 
 ---
 
