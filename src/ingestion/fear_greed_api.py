@@ -92,6 +92,37 @@ def fetch_fear_greed() -> FearGreed:
     return _parse_fng(payload)
 
 
+# --- historia (krok 22: uzupelnianie luk w indicator_readings) -------------- #
+def _parse_fng_history(payload: dict) -> dict[date, int]:
+    """Odpowiedz alternative.me z wieloma dniami -> {data_UTC: wartosc 0-100}.
+
+    Czysta funkcja (testowalna bez sieci). Wpisy bez poprawnej wartosci/timestampu
+    albo spoza zakresu 0-100 sa pomijane — historia ma zawierac tylko pewne odczyty."""
+    out: dict[date, int] = {}
+    for item in (payload or {}).get("data") or []:
+        try:
+            value = int(item["value"])
+            day = datetime.fromtimestamp(int(item["timestamp"]), tz=timezone.utc).date()
+        except (KeyError, ValueError, TypeError):
+            continue
+        if 0 <= value <= 100:
+            out[day] = value
+    return out
+
+
+def fetch_fear_greed_history(limit: int) -> tuple[dict[date, int], list[str]]:
+    """Ostatnie `limit` dziennych odczytow F&G jako {data: wartosc}.
+    Nie rzuca na zewnatrz — blad sieci wraca jako ostrzezenie (spojnie z reszta modulu)."""
+    try:
+        payload = _get_json(FNG_URL, {"limit": int(limit), "format": "json"})
+    except Exception as exc:
+        return {}, [f"alternative.me (historia) niedostepne ({exc})."]
+    history = _parse_fng_history(payload)
+    if not history:
+        return {}, ["alternative.me (historia): pusta odpowiedz 'data'."]
+    return history, []
+
+
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO)
     fg = fetch_fear_greed()

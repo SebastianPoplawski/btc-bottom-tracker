@@ -286,6 +286,76 @@ def upsert_reading(reading_date: date, values: Mapping[str, Any]) -> int:
 
 
 # ------------------------------------------------------------------
+# Uzupełnianie luk (krok 22) — TYLKO wstawianie brakujących dni
+# ------------------------------------------------------------------
+def read_reading_dates(start: date, end: date) -> set[date]:
+    """Zwraca zbiór `reading_date` już obecnych w tabeli w zakresie [start, end].
+
+    Skanuje jedną kolumnę DATE (pomijalny koszt) — służy do wyznaczenia dni,
+    których w historii brakuje."""
+    client = get_client()
+    job = client.query(
+        f"""
+        SELECT reading_date
+        FROM `{PROJECT_ID}.{DATASET}.{TABLE_READINGS}`
+        WHERE reading_date BETWEEN @start AND @end
+        """,
+        job_config=bigquery.QueryJobConfig(
+            query_parameters=[
+                bigquery.ScalarQueryParameter("start", "DATE", start),
+                bigquery.ScalarQueryParameter("end", "DATE", end),
+            ]
+        ),
+    )
+    return {row["reading_date"] for row in job.result()}
+
+
+def insert_reading_if_absent(reading_date: date, values: Mapping[str, Any]) -> int:
+    """Wstawia odczyt dla danego dnia WYŁĄCZNIE, gdy takiego dnia jeszcze nie ma.
+
+    W odróżnieniu od `upsert_reading` NIE ma gałęzi UPDATE: istniejący wiersz
+    (np. zapisany przez cron z ręcznymi wskaźnikami) pozostaje nietknięty.
+    Dzięki temu backfill luk jest bezpieczny i idempotentny — powtórne
+    uruchomienie niczego nie nadpisze.
+
+    Returns:
+        liczba wstawionych wierszy (0 gdy dzień już istniał, 1 gdy wstawiono).
+    """
+    client = get_client()
+    table = f"`{PROJECT_ID}.{DATASET}.{TABLE_READINGS}`"
+
+    params = [bigquery.ScalarQueryParameter("reading_date", "DATE", reading_date)]
+    for name, bq_type in _READING_FIELDS:
+        val = values.get(name)
+        if bq_type == "NUMERIC" and val is not None:
+            val = Decimal(str(val))  # bezpieczna konwersja do NUMERIC
+        params.append(bigquery.ScalarQueryParameter(name, bq_type, val))
+
+    insert_cols = ", ".join(n for n, _ in _READING_FIELDS)
+    insert_vals = ", ".join(f"S.{n}" for n, _ in _READING_FIELDS)
+    select_src = ", ".join(f"@{n} AS {n}" for n, _ in _READING_FIELDS)
+
+    sql = f"""
+    MERGE {table} T
+    USING (SELECT @reading_date AS reading_date, {select_src}) S
+    ON T.reading_date = S.reading_date
+    WHEN NOT MATCHED THEN INSERT
+      (reading_date, {insert_cols}, inserted_at, updated_at)
+    VALUES
+      (S.reading_date, {insert_vals}, CURRENT_TIMESTAMP(), CURRENT_TIMESTAMP())
+    """
+    try:
+        job = client.query(
+            sql, job_config=bigquery.QueryJobConfig(query_parameters=params)
+        )
+        job.result()
+        return job.num_dml_affected_rows or 0
+    except GoogleAPIError as exc:
+        logger.error("insert_reading_if_absent nie powiódł się (%s): %s", reading_date, exc)
+        raise
+
+
+# ------------------------------------------------------------------
 # Odczyt historii do DataFrame (pod wykresy)
 # ------------------------------------------------------------------
 def read_history(days: int = 365, columns: Optional[list[str]] = None) -> pd.DataFrame:
