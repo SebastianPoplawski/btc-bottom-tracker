@@ -1,12 +1,13 @@
 # STATUS / Handover — BTC Bottom Tracker
 
 > Plik przekazania stanu między czatami w Projekcie. **Stan na 2026-12-06: kroki 00–25
-> w kodzie, 207 testów zielonych.** Dashboard działa w trybie LIVE na Streamlit Community
+> w kodzie, 218 testów zielonych.** Dashboard działa w trybie LIVE na Streamlit Community
 > Cloud: https://btc-bottom-tracker-n5nan3lmjyvhyhcwprxqer.streamlit.app/ — repo PUBLICZNE.
 > Warstwa sprzedaży + makro (v13, kroki 13–19) działa na live od ~września 2026 (alerty
 > licznika szczytu #5/#6). Cron `ingest-daily` codziennie dopisuje odczyt do BigQuery;
-> od kroku 24 **MVRV Z i NUPL też liczą się same** (Coin Metrics) — ręcznie zostają już
-> tylko wieloryby (`whale_accumulating`) i ETF flows.
+> od kroku 24 **MVRV Z i NUPL też liczą się same** (Coin Metrics), od kroku 26 przepływy
+> ETF (SoSoValue — po dodaniu klucza `SOSOVALUE_API_KEY`). Ręcznie zostaje tylko
+> ocena wielorybów (`whale_accumulating`) — świadomie, patrz krok 26.
 > Architektura i instrukcje: README.md + docs/SETUP_GCP.md.
 > Ostatnia aktualizacja: 2026-12-06.
 
@@ -329,6 +330,28 @@
       nowszym alertem #N"). Alerty sprzed kroku 25 (#1–#6, #9) nie mają znacznika i zostają
       — o ich zamknięciu decyduje właściciel. Best-effort, nigdy nie wali crona.
       Testy: 3 nowe w `test_alerts.py`. **207 testów zielonych.**
+- [x] **26 — Przepływy ETF automatycznie (SoSoValue) + decyzja ws. wielorybów** — ZROBIONE
+      w kodzie (2026-12-06); **działa dopiero po dodaniu klucza**:
+      - `src/ingestion/etf_flows_api.py` — SoSoValue OpenAPI
+        `GET /openapi/v1/etfs/summary-history?symbol=BTC&country_code=US`, nagłówek
+        `x-soso-api-key`. `etf_flows_usd_7d` = suma `total_net_inflow` z sesji w oknie
+        7 dni kalendarzowych kończącym się na ostatnim dostępnym dniu. Parser toleruje
+        gołą listę (jak w dokumentacji) i opakowanie `{data: [...]}`.
+      - `run_ingest` + `app.py` (live): auto wygrywa, arkusz = fallback. **Bez klucza**
+        łagodna degradacja (warning, wartość z arkusza) — jak FRED.
+      - **Do zrobienia ręcznie:** klucz z https://sosovalue.com/developer/dashboard
+        („Apply your Key", wniosek zatwierdzany ręcznie; wg dokumentacji limit 100 tys.
+        zapytań/mies., 20/min) → GitHub Secret `SOSOVALUE_API_KEY` + Streamlit Cloud
+        Secrets. Pricing nieopisany w dokumentacji — jeśli klucz okaże się płatny,
+        zostaje wpis ręczny.
+      - **Niesprawdzone na żywo** (brak klucza) — format odpowiedzi wzięty z dokumentacji;
+        pierwszy przebieg z kluczem trzeba obejrzeć w logu `ingest-daily`.
+      - **Wieloryby — świadomie NIE automatyzowane.** Coin Metrics Community nie ma metryk
+        podaży dużych adresów (brak `SplyAdrBal*`); dostępne są tylko przepływy giełdowe
+        (`FlowInExNtv`/`FlowOutExNtv`, `SplyExNtv`). Odpływ z giełd ≠ akumulacja wielorybów
+        (to też ruchy ETF/custodianów, zmiany portfeli giełd), a `whale_accumulating` jest
+        oceną jakościową — proxy z flow dawałoby fałszywą pewność. Zostaje ręczna flaga.
+      - Testy: `tests/test_etf_flows.py` (11). **218 testów zielonych.**
 
 ---
 
