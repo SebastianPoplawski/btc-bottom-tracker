@@ -43,6 +43,17 @@ SECTION_MACRO = "Otoczenie makro (risk-off)"
 SECTION_CHARTS = "Historia wskaźników"
 SECTION_DCA = "Plan DCA (zakupy)"
 SECTION_EXIT = "Plan transz sprzedaży (wyjście)"
+SECTION_CYCLE = "Projekcja cykliczna (kontekst)"
+
+# krok 28: panel projekcji cyklicznej — opisowo, bez rekomendacji.
+CYCLE_NOTE = (
+    "Spadki od szczytu do dna i wzrosty od dna do kolejnego szczytu malały z cyklu na cykl. "
+    "Panel przedłuża ten wzorzec o jeden cykl kilkoma prostymi metodami. To ekstrapolacja "
+    "z 4 punktów: pokazuje orientacyjny zakres wynikający z wzorca, a nie prognozę. "
+    "Wąskie pasmo nie oznacza precyzji — wynika z tego, że metody patrzą na te same 4 punkty. "
+    "Panel nie wchodzi do liczników dna ani szczytu."
+)
+CYCLE_SOURCE_HINT = "Dane cykli: data/cycle_history.json (ekstrema dzienne, zaokrąglone)."
 
 GAUGE_BOTTOM_TITLE = "Dno — okno zakupu"
 GAUGE_TOP_TITLE = "Szczyt — okno wyjścia"

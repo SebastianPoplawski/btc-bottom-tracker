@@ -1,0 +1,297 @@
+"""
+cycle_projection.py — krok 28
+=============================
+Panel „Projekcja cykliczna": spadki BTC od szczytu do dna malały z cyklu na cykl
+(~−94%, −87%, −84%, −78%), a wzrosty od dna do kolejnego szczytu też (×578, ×130,
+×22, ×8). Ten moduł ekstrapoluje oba ciągi o jeden krok i zwraca ORIENTACYJNE pasma:
+  * pasmo spadku od ATH bieżącego cyklu -> pasmo ceny dna,
+  * pasmo mnożnika dno->szczyt -> pasmo kolejnego szczytu (liczone od pasma dna).
+
+CZYSTA logika: bez Streamlita i bez sieci. Dane cykli w `data/cycle_history.json`
+(konfiguracja, nie kod). Panel to KONTEKST — nie wchodzi do composite dna/szczytu.
+Ekstrapolacja z 4 punktów: pokazuje zakres wynikający z wzorca, nie prognozę.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import os
+from dataclasses import dataclass, field
+from datetime import date, datetime
+from typing import Any, Iterable, Optional
+
+_THIS_DIR = os.path.dirname(os.path.abspath(__file__))                  # .../src/logic
+_REPO_ROOT = os.path.dirname(os.path.dirname(_THIS_DIR))
+DEFAULT_PATH = os.getenv(
+    "BTT_CYCLE_HISTORY_PATH", os.path.join(_REPO_ROOT, "data", "cycle_history.json"))
+
+# Metody ekstrapolacji (nazwy PL do tabeli w UI). Każda daje jedną wartość;
+# pasmo = min..max z wszystkich metod. Celowo proste i jawne.
+METHOD_LABELS = {
+    "trend_all": "trend liniowy (wszystkie cykle)",
+    "trend_last3": "trend liniowy (ostatnie 3)",
+    "avg_step": "średnia zmiana między cyklami",
+    "last_step": "ostatnia zmiana",
+}
+
+
+# --------------------------------------------------------------------------- #
+# Konfiguracja cykli
+# --------------------------------------------------------------------------- #
+@dataclass(frozen=True)
+class Cycle:
+    label: str
+    peak_date: date
+    peak_usd: float
+    bottom_date: Optional[date] = None
+    bottom_usd: Optional[float] = None
+
+    @property
+    def drawdown_pct(self) -> Optional[float]:
+        """Spadek szczyt->dno w % (dodatni, np. 77.6)."""
+        if self.bottom_usd is None:
+            return None
+        return (1.0 - self.bottom_usd / self.peak_usd) * 100.0
+
+    @property
+    def days_peak_to_bottom(self) -> Optional[int]:
+        if self.bottom_date is None:
+            return None
+        return (self.bottom_date - self.peak_date).days
+
+
+@dataclass(frozen=True)
+class CycleHistory:
+    completed: tuple[Cycle, ...]
+    current: Cycle                  # bieżący cykl: znany tylko szczyt (ATH)
+    source_note: str = ""
+
+
+def _to_date(v: Any) -> Optional[date]:
+    if v is None or v == "":
+        return None
+    if isinstance(v, datetime):
+        return v.date()
+    if isinstance(v, date):
+        return v
+    return date.fromisoformat(str(v)[:10])
+
+
+def _pos_float(v: Any, what: str) -> float:
+    f = float(v)
+    if not math.isfinite(f) or f <= 0:
+        raise ValueError(f"{what}: wartość musi być dodatnia (jest {v!r}).")
+    return f
+
+
+def parse_cycle_history(raw: dict) -> CycleHistory:
+    """Waliduje surowy JSON. Rzuca ValueError z czytelnym opisem błędu."""
+    rows = raw.get("completed_cycles") or []
+    if len(rows) < 2:
+        raise ValueError("Potrzeba co najmniej 2 zakończonych cykli do ekstrapolacji.")
+    completed = []
+    for r in rows:
+        label = str(r.get("label") or "?")
+        c = Cycle(
+            label=label,
+            peak_date=_to_date(r["peak_date"]),
+            peak_usd=_pos_float(r["peak_usd"], f"{label} peak_usd"),
+            bottom_date=_to_date(r["bottom_date"]),
+            bottom_usd=_pos_float(r["bottom_usd"], f"{label} bottom_usd"),
+        )
+        if c.bottom_usd >= c.peak_usd:
+            raise ValueError(f"{label}: dno nie jest niżej niż szczyt.")
+        if c.bottom_date is None or c.bottom_date <= c.peak_date:
+            raise ValueError(f"{label}: data dna musi być po dacie szczytu.")
+        completed.append(c)
+    completed.sort(key=lambda c: c.peak_date)
+    cur = raw.get("current_cycle") or {}
+    current = Cycle(
+        label=str(cur.get("label") or "bieżący"),
+        peak_date=_to_date(cur["peak_date"]),
+        peak_usd=_pos_float(cur["peak_usd"], "current_cycle peak_usd"),
+    )
+    if current.peak_date <= completed[-1].bottom_date:
+        raise ValueError("ATH bieżącego cyklu musi być po dnie ostatniego cyklu.")
+    meta = raw.get("_meta") or {}
+    return CycleHistory(tuple(completed), current, str(meta.get("zrodlo") or ""))
+
+
+def load_cycle_history(path: Optional[str] = None) -> CycleHistory:
+    with open(path or DEFAULT_PATH, "r", encoding="utf-8") as fh:
+        return parse_cycle_history(json.load(fh))
+
+
+# --------------------------------------------------------------------------- #
+# Ekstrapolacja
+# --------------------------------------------------------------------------- #
+def _linear_next(values: list[float]) -> float:
+    """Regresja liniowa y ~ x (x = 0..n-1), wartość dla x = n."""
+    n = len(values)
+    if n == 1:
+        return values[0]
+    xm = (n - 1) / 2.0
+    ym = sum(values) / n
+    sxx = sum((i - xm) ** 2 for i in range(n))
+    sxy = sum((i - xm) * (y - ym) for i, y in enumerate(values))
+    slope = sxy / sxx
+    return ym + slope * (n - xm)
+
+
+def extrapolate_next(values: list[float]) -> dict[str, float]:
+    """Kilka prostych ekstrapolacji ciągu o jeden krok (klucze z METHOD_LABELS)."""
+    if len(values) < 2:
+        raise ValueError("Za mało punktów do ekstrapolacji.")
+    out = {
+        "trend_all": _linear_next(values),
+        "avg_step": values[-1] + (values[-1] - values[0]) / (len(values) - 1),
+        "last_step": values[-1] + (values[-1] - values[-2]),
+    }
+    if len(values) >= 4:                       # przy 3 punktach = trend_all
+        out["trend_last3"] = _linear_next(values[-3:])
+    return {k: out[k] for k in METHOD_LABELS if k in out}
+
+
+def rise_multiples(history: CycleHistory) -> list[tuple[str, float]]:
+    """Mnożniki dno -> kolejny szczyt (ostatni: dno ostatniego cyklu -> ATH bieżący)."""
+    peaks = [c for c in history.completed[1:]] + [history.current]
+    out = []
+    for prev, nxt in zip(history.completed, peaks):
+        out.append((f"{prev.bottom_date.year}→{nxt.peak_date.year}",
+                    nxt.peak_usd / prev.bottom_usd))
+    return out
+
+
+@dataclass(frozen=True)
+class Band:
+    low: float
+    high: float
+    by_method: dict[str, float] = field(default_factory=dict)
+
+
+@dataclass
+class CycleProjectionState:
+    history: CycleHistory
+    drawdowns: list[tuple[str, float]]               # (cykl, spadek %)
+    rises: list[tuple[str, float]]                   # (dno→szczyt, mnożnik)
+    drawdown_band: Band                              # spadek % od ATH (dodatni)
+    bottom_band_usd: Band                            # cena dna
+    rise_band: Band                                  # mnożnik dno->szczyt
+    next_peak_band_usd: Band                         # cena kolejnego szczytu
+    current_price: Optional[float] = None
+    current_drawdown_pct: Optional[float] = None
+    low_so_far_usd: Optional[float] = None
+    max_drawdown_so_far_pct: Optional[float] = None
+    days_since_ath: Optional[int] = None
+    position: Optional[str] = None                   # 'above' | 'inside' | 'below' pasma
+    warnings: list[str] = field(default_factory=list)
+    method_labels: dict[str, str] = field(default_factory=lambda: dict(METHOD_LABELS))
+
+
+def _low_since(price_history: Any, since: date) -> Optional[float]:
+    """Najniższa cena dzienna od `since` z DataFrame historii (reading_date, price_usd)."""
+    if price_history is None or getattr(price_history, "empty", True):
+        return None
+    cols = getattr(price_history, "columns", [])
+    if "price_usd" not in cols or "reading_date" not in cols:
+        return None
+    lows = []
+    for d, p in zip(price_history["reading_date"], price_history["price_usd"]):
+        try:
+            dd = _to_date(d)
+            pf = float(p)
+        except (TypeError, ValueError):
+            continue
+        if dd is not None and dd >= since and math.isfinite(pf) and pf > 0:
+            lows.append(pf)
+    return min(lows) if lows else None
+
+
+def compute_cycle_projection(
+    history: CycleHistory,
+    current_price: Optional[float] = None,
+    as_of: Optional[date] = None,
+    price_history: Any = None,
+) -> CycleProjectionState:
+    """Liczy pasma projekcji + położenie bieżącego cyklu względem nich."""
+    warnings: list[str] = []
+    cur = history.current
+
+    drawdowns = [(c.label, c.drawdown_pct) for c in history.completed]
+    dd_methods = extrapolate_next([d for _, d in drawdowns])
+    dd_methods = {k: min(max(v, 0.0), 99.9) for k, v in dd_methods.items()}
+    dd_band = Band(min(dd_methods.values()), max(dd_methods.values()), dd_methods)
+    bottom_band = Band(
+        cur.peak_usd * (1 - dd_band.high / 100.0),
+        cur.peak_usd * (1 - dd_band.low / 100.0),
+        {k: cur.peak_usd * (1 - v / 100.0) for k, v in dd_methods.items()},
+    )
+
+    # Mnożniki malały wykładniczo -> ekstrapolacja w log10.
+    rises = rise_multiples(history)
+    log_methods = extrapolate_next([math.log10(m) for _, m in rises])
+    rise_methods = {k: 10 ** v for k, v in log_methods.items()}
+    rise_band = Band(min(rise_methods.values()), max(rise_methods.values()), rise_methods)
+    if rise_band.low < 1.0:
+        warnings.append("Ekstrapolacja mnożnika dno→szczyt daje wartość < 1× — wzorzec "
+                        "malejących wzrostów się wyczerpuje; pasmo szczytu mało miarodajne.")
+    next_peak = Band(bottom_band.low * rise_band.low, bottom_band.high * rise_band.high,
+                     {k: bottom_band.by_method[k] * rise_methods[k]
+                      for k in rise_methods if k in bottom_band.by_method})
+
+    state = CycleProjectionState(
+        history=history, drawdowns=drawdowns, rises=rises,
+        drawdown_band=dd_band, bottom_band_usd=bottom_band,
+        rise_band=rise_band, next_peak_band_usd=next_peak, warnings=warnings,
+    )
+
+    ref = as_of or date.today()
+    state.days_since_ath = (ref - cur.peak_date).days
+
+    if current_price is not None and current_price > 0:
+        state.current_price = float(current_price)
+        state.current_drawdown_pct = (1 - current_price / cur.peak_usd) * 100.0
+        if current_price > cur.peak_usd:
+            warnings.append("Cena powyżej ATH z konfiguracji — zaktualizuj "
+                            "current_cycle w data/cycle_history.json.")
+
+    low = _low_since(price_history, cur.peak_date)
+    if state.current_price is not None:
+        low = state.current_price if low is None else min(low, state.current_price)
+    if low is not None:
+        state.low_so_far_usd = low
+        state.max_drawdown_so_far_pct = (1 - low / cur.peak_usd) * 100.0
+        dd = state.max_drawdown_so_far_pct
+        state.position = ("above" if dd < dd_band.low
+                          else "below" if dd > dd_band.high else "inside")
+    return state
+
+
+def position_text(state: CycleProjectionState) -> Optional[str]:
+    """Opis położenia bieżącego cyklu względem pasma (opisowo, bez rekomendacji)."""
+    if state.position is None or state.max_drawdown_so_far_pct is None:
+        return None
+    dd = state.max_drawdown_so_far_pct
+    lo, hi = state.drawdown_band.low, state.drawdown_band.high
+    if state.position == "above":
+        return (f"Najgłębszy dotychczasowy spadek w tym cyklu (−{dd:.0f}%) jest płytszy niż "
+                f"pasmo z ekstrapolacji (−{lo:.0f}% do −{hi:.0f}%).")
+    if state.position == "inside":
+        return (f"Najgłębszy dotychczasowy spadek w tym cyklu (−{dd:.0f}%) mieści się "
+                f"w paśmie z ekstrapolacji (−{lo:.0f}% do −{hi:.0f}%).")
+    return (f"Najgłębszy dotychczasowy spadek w tym cyklu (−{dd:.0f}%) jest już głębszy niż "
+            f"pasmo z ekstrapolacji (−{lo:.0f}% do −{hi:.0f}%) — wzorzec malejących spadków "
+            f"w tym cyklu się nie potwierdza.")
+
+
+def next_peak_vs_ath_text(state: CycleProjectionState) -> Optional[str]:
+    """Opis pasma kolejnego szczytu względem ATH bieżącego cyklu."""
+    ath = state.history.current.peak_usd
+    band = state.next_peak_band_usd
+    if band.high < ath:
+        return ("Całe pasmo kolejnego szczytu leży poniżej obecnego ATH — gdyby wzorzec "
+                "malejących wzrostów się utrzymał, następny szczyt nie przebiłby ATH.")
+    if band.low < ath:
+        return "Pasmo kolejnego szczytu obejmuje poziom obecnego ATH."
+    return "Całe pasmo kolejnego szczytu leży powyżej obecnego ATH."

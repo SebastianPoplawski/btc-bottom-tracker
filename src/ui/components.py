@@ -456,6 +456,99 @@ def dca_panel(state: Any) -> None:
 
 
 # --------------------------------------------------------------------------- #
+# Projekcja cykliczna (krok 28) — kontekst, poza composite
+# --------------------------------------------------------------------------- #
+def cycle_drawdown_fig(state: Any):
+    """Słupki spadku szczyt->dno dla zakończonych cykli + bieżący cykl
+    (najgłębszy spadek dotąd) + pasmo z ekstrapolacji."""
+    import plotly.graph_objects as go
+    labels = [lbl for lbl, _ in state.drawdowns]
+    values = [-dd for _, dd in state.drawdowns]
+    colors = ["#5b616e"] * len(values)
+    text = [f"−{dd:.0f}%" for _, dd in state.drawdowns]
+    if state.max_drawdown_so_far_pct is not None:
+        labels.append(f"{state.history.current.label} (dotąd)")
+        values.append(-state.max_drawdown_so_far_pct)
+        colors.append(T.ACCENT)
+        text.append(f"−{state.max_drawdown_so_far_pct:.0f}%")
+    fig = go.Figure(go.Bar(x=labels, y=values, marker_color=colors, text=text,
+                           textposition="outside", name="Spadek od szczytu",
+                           hovertemplate="%{x}: %{y:.1f}%<extra></extra>"))
+    band = state.drawdown_band
+    fig.add_shape(type="rect", xref="paper", x0=0, x1=1, y0=-band.high, y1=-band.low,
+                  fillcolor="rgba(111,177,255,0.30)",
+                  line={"width": 1, "color": "#6fb1ff", "dash": "dot"}, layer="above")
+    fig.add_annotation(xref="paper", x=0.0, y=-band.low, yanchor="bottom", xanchor="left",
+                       showarrow=False, font={"size": 11, "color": "#6fb1ff"},
+                       text=f"pasmo ekstrapolacji −{band.low:.0f}…−{band.high:.0f}%")
+    fig.update_layout(
+        title="Spadek od szczytu do dna — cykle", template="plotly_dark", height=320,
+        margin=dict(l=10, r=10, t=40, b=10), showlegend=False,
+        paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
+        yaxis=dict(title="%", range=[-100, 0], ticksuffix="%"),
+    )
+    return fig
+
+
+def cycle_projection_panel(state: Any, position_msg: Optional[str] = None,
+                           next_peak_msg: Optional[str] = None) -> None:
+    st.subheader(T.SECTION_CYCLE)
+    cur = state.history.current
+
+    m1, m2, m3, m4 = st.columns(4)
+    m1.metric(f"ATH ({cur.peak_date.isoformat()})", T.usd(cur.peak_usd))
+    m2.metric("Spadek od ATH teraz",
+              "—" if state.current_drawdown_pct is None else f"−{state.current_drawdown_pct:.1f}%")
+    m3.metric("Najniżej w cyklu (dzienne)", T.usd(state.low_so_far_usd))
+    m4.metric("Dni od ATH", "—" if state.days_since_ath is None else f"{state.days_since_ath}")
+
+    b1, b2 = st.columns(2)
+    dd, bb = state.drawdown_band, state.bottom_band_usd
+    rb, nb = state.rise_band, state.next_peak_band_usd
+    # Dwa „$" w jednym napisie Streamlit renderuje jako LaTeX — zakres bez „$".
+    def _rng(lo: float, hi: float) -> str:
+        return f"{T.usd(lo)[1:]} – {T.usd(hi)[1:]} USD"
+
+    b1.metric("Pasmo dna (ekstrapolacja spadku)", _rng(bb.low, bb.high),
+              help=f"Spadek od ATH −{dd.low:.1f}% do −{dd.high:.1f}%.")
+    b2.metric("Pasmo kolejnego szczytu (od pasma dna)", _rng(nb.low, nb.high),
+              help=f"Mnożnik dno→szczyt ×{rb.low:.1f} do ×{rb.high:.1f}.")
+    if position_msg:
+        st.write(position_msg)
+    if next_peak_msg:
+        st.write(next_peak_msg)
+
+    c1, c2 = st.columns([3, 2])
+    with c1:
+        st.plotly_chart(cycle_drawdown_fig(state), use_container_width=True,
+                        config={"displayModeBar": False})
+    with c2:
+        import pandas as pd
+        hist = state.history.completed
+        rows = []
+        for i, c in enumerate(hist):
+            rise = state.rises[i][1] if i < len(state.rises) else None
+            rows.append({
+                "Cykl": c.label,
+                "Szczyt": T.usd(c.peak_usd) if c.peak_usd >= 100 else f"${c.peak_usd:.2f}",
+                "Dno": T.usd(c.bottom_usd) if c.bottom_usd >= 100 else f"${c.bottom_usd:.2f}",
+                "Spadek": f"−{c.drawdown_pct:.1f}%",
+                "Dni do dna": c.days_peak_to_bottom,
+                "Dno→kolejny szczyt": "—" if rise is None else f"×{rise:.1f}",
+            })
+        st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
+        meth = [{"Metoda": label,
+                 "Spadek": f"−{dd.by_method[k]:.1f}%" if k in dd.by_method else "—",
+                 "Dno": T.usd(bb.by_method.get(k)),
+                 "Mnożnik": f"×{rb.by_method[k]:.1f}" if k in rb.by_method else "—",
+                 "Szczyt": T.usd(nb.by_method.get(k))}
+                for k, label in state.method_labels.items() if k in dd.by_method]
+        st.dataframe(pd.DataFrame(meth), use_container_width=True, hide_index=True)
+
+    st.caption(T.CYCLE_NOTE + " " + T.CYCLE_SOURCE_HINT)
+
+
+# --------------------------------------------------------------------------- #
 # Panel transz SPRZEDAŻY (krok 17) — lustro dca_panel; alokacje w % pozycji
 # --------------------------------------------------------------------------- #
 def exit_panel(state: Any) -> None:

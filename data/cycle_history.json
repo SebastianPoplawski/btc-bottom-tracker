@@ -1,0 +1,14 @@
+{
+  "_meta": {
+    "opis": "Historyczne szczyty i dna cykli BTC do panelu 'Projekcja cykliczna' (kontekst, POZA composite dna/szczytu). Edytuj tutaj, nie w UI.",
+    "zrodlo": "Szczyty/dna = ekstrema dzienne (intraday) z publicznych notowań (Mt.Gox 2011, Bitstamp 2013-2015, indeksy CoinMarketCap/CoinDesk 2017-2022). Wartości zaokrąglone; różne giełdy różnią się o kilka %. ATH 2025: $126 210 (6.10.2025, m.in. KuCoin News). Zweryfikowano 2026-12-06.",
+    "uwaga": "Projekcja = prosta ekstrapolacja z 4 punktów. Orientacyjny zakres, nie prognoza."
+  },
+  "completed_cycles": [
+    {"label": "2011",      "peak_date": "2011-06-08", "peak_usd": 31.91,  "bottom_date": "2011-11-18", "bottom_usd": 2.01},
+    {"label": "2013–2015", "peak_date": "2013-12-04", "peak_usd": 1163,   "bottom_date": "2015-01-14", "bottom_usd": 152.4},
+    {"label": "2017–2018", "peak_date": "2017-12-17", "peak_usd": 19783,  "bottom_date": "2018-12-15", "bottom_usd": 3122},
+    {"label": "2021–2022", "peak_date": "2021-11-10", "peak_usd": 69000,  "bottom_date": "2022-11-21", "bottom_usd": 15476}
+  ],
+  "current_cycle": {"label": "2025–?", "peak_date": "2025-10-06", "peak_usd": 126210}
+}
