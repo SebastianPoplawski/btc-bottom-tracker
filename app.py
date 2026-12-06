@@ -34,6 +34,7 @@ import config                      # src/config.py
 import composite                   # src/logic/composite.py
 import dca                         # src/logic/dca.py
 import exit_plan                   # src/logic/exit_plan.py (krok 17)
+import pipeline_health             # src/logic/pipeline_health.py (krok 23)
 import components as ui            # src/ui/components.py
 import text_pl as T               # src/ui/text_pl.py
 
@@ -109,18 +110,21 @@ def _load_live() -> dict:
         warnings.append(f"Makro FRED niedostępne ({exc}).")
 
     # 3) Historia z BigQuery (pod wykresy) — opcjonalna
+    history_ok = True
     try:
         import bigquery_client as wh
         history_df = wh.read_history(days=365)
     except Exception as exc:  # BQ niedostępne / brak poświadczeń
         import pandas as pd
         history_df = pd.DataFrame()
+        history_ok = False    # brak dostępu ≠ „automat stoi" — baner świeżości tego nie ocenia
         warnings.append(f"Historia z BigQuery niedostępna ({exc}).")
 
     return {
         "config": cfg,
         "reading": reading,
         "history_df": history_df,
+        "history_ok": history_ok,
         "dca_df": dca_df,
         "sell_df": bundle.sell,               # krok 17: plan transz sprzedaży
         "freshness_msg": bundle.freshness.message,
@@ -144,6 +148,24 @@ def _reading_price(reading: Any) -> Optional[float]:
     return None if f != f else f  # odrzuć NaN
 
 
+def _auto_stale_banner(settings, data: dict) -> None:
+    """Krok 23: ostrzeżenie, gdy dzienny automat przestał dopisywać historię.
+
+    Tylko LIVE (seed demo jest stary z założenia) i tylko gdy historię udało się
+    odczytać — brak dostępu do BigQuery ma własny wpis w „Uwagach". Ocena liczona
+    przy każdym renderze (nie w cache), żeby „dziś" było zawsze aktualne."""
+    if settings.is_demo or not data.get("history_ok", True):
+        return
+    history_df = data.get("history_df")
+    if history_df is None or "reading_date" not in getattr(history_df, "columns", []):
+        dates: list = []
+    else:
+        dates = list(history_df["reading_date"])
+    health = pipeline_health.assess_auto_freshness(dates)
+    if health.is_stale:
+        st.warning(T.auto_stale_message(health.latest_date, health.age_days), icon="⚠️")
+
+
 def _load_data(settings) -> dict:
     if settings.is_demo:
         return _load_demo()
@@ -165,6 +187,7 @@ def main() -> None:
     data = _load_data(settings)
 
     ui.page_header(settings.mode, data["freshness_msg"], data["as_of"])
+    _auto_stale_banner(settings, data)
 
     # --- Composite (cała logika w composite.evaluate_side) ---
     # graded_fng=True: F&G wnosi wkład STOPNIOWY do wyniku ważonego (headline gauge);
