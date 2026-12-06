@@ -6,6 +6,7 @@ Polskie napisy UI + disclaimer. Czyste stałe/funkcje, bez zależności od Strea
 
 from __future__ import annotations
 
+import os
 from typing import Optional
 
 DISCLAIMER = "Narzędzie analityczne, nie porada inwestycyjna."
@@ -79,6 +80,32 @@ INDICATOR_HELP_MACRO = {
     "m2_yoy": "Dynamika podaży M2 r/r — ujemna = kurcząca się płynność (FRED M2SL).",
     "etf_flows_usd_7d": "Przepływy netto ETF spot BTC 7d — ujemne = odpływy (wpis ręczny).",
 }
+
+# krok 23: baner „automat stoi". Link prowadzi wprost do workflow dziennego ingestu;
+# nadpisywalny przez env BTT_ACTIONS_URL (np. dla forka repo).
+INGEST_ACTIONS_URL = os.getenv(
+    "BTT_ACTIONS_URL",
+    "https://github.com/SebastianPoplawski/btc-bottom-tracker/actions/workflows/ingest.yml",
+)
+
+
+def auto_stale_message(latest_date, age_days: Optional[int],
+                       actions_url: Optional[str] = None) -> str:
+    """Treść banera, gdy dzienny automat przestał dopisywać historię (markdown).
+
+    Opisowa: co widać w danych i gdzie to sprawdzić — bez ocen rynku."""
+    url = actions_url or INGEST_ACTIONS_URL
+    if latest_date is None or age_days is None:
+        what = "**Automat nie zapisał żadnego dnia** w historii z ostatnich 12 miesięcy."
+    else:
+        what = (f"**Automat nie zapisał danych od {age_days} dni.** Ostatni wiersz historii: "
+                f"{latest_date.isoformat()} — na tym dniu kończą się wykresy.")
+    return (
+        f"{what} Cena i Fear & Greed na kartach są pobierane na żywo, ale historia nie rośnie. "
+        f"Najczęstsza przyczyna: GitHub wyłącza workflow `ingest-daily` po 60 dniach bez "
+        f"aktywności w repo. [Otwórz GitHub Actions]({url}) → **Enable workflow** → "
+        f"**Run workflow**; lukę uzupełnia potem workflow `backfill-gap`."
+    )
 
 
 def format_threshold(operator: str, t1, t2) -> str:
