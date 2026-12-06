@@ -1,7 +1,7 @@
 # STATUS / Handover — BTC Bottom Tracker
 
-> Plik przekazania stanu między czatami w Projekcie. **Stan na 2026-12-06: kroki 00–25
-> w kodzie, 221 testów zielonych.** Dashboard działa w trybie LIVE na Streamlit Community
+> Plik przekazania stanu między czatami w Projekcie. **Stan na 2026-12-06: kroki 00–28
+> w kodzie, 238 testów zielonych.** Dashboard działa w trybie LIVE na Streamlit Community
 > Cloud: https://btc-bottom-tracker-n5nan3lmjyvhyhcwprxqer.streamlit.app/ — repo PUBLICZNE.
 > Warstwa sprzedaży + makro (v13, kroki 13–19) działa na live od ~września 2026 (alerty
 > licznika szczytu #5/#6). Cron `ingest-daily` codziennie dopisuje odczyt do BigQuery;
@@ -362,6 +362,21 @@
         z arkusza (gspread — to samo źródło co dashboard), BQ external = fallback.
         Nie trzeba odtwarzać tabel external.
       - Testy: `tests/test_check_alerts_plans.py` (3). **221 testów zielonych.**
+- [x] **28 — Panel „Projekcja cykliczna" (kontekst)** — ZROBIONE (2026-12-06):
+      - Dane cykli: `data/cycle_history.json` (szczyty/dna 2011, 2013–15, 2017–18, 2021–22
+        + ATH bieżącego cyklu $126 210 z 6.10.2025; ekstrema dzienne, zaokrąglone).
+        **Nowy ATH = edycja `current_cycle` w tym pliku** (przy cenie > ATH panel ostrzega).
+      - Logika: `src/logic/cycle_projection.py` (czysta). Spadki szczyt→dno (−93.7/−86.9/
+        −84.2/−77.6%) i mnożniki dno→szczyt (×579/×130/×22/×8.2, w log10) ekstrapolowane
+        o 1 krok 4 metodami (trend liniowy: wszystkie / ostatnie 3, średnia zmiana, ostatnia
+        zmiana); pasmo = min..max. Pasmo szczytu = pasmo dna × pasmo mnożnika.
+      - Wynik (2026-12-06): spadek −70.9…−73.6% → dno ~$33.4K–36.7K; kolejny szczyt
+        ~$53K–110K (całe pasmo < obecnego ATH). Najniżej w cyklu = min ceny dziennej z historii
+        BQ od ATH (lub cena bieżąca).
+      - UI: `components.cycle_projection_panel` pod planem wyjścia; opisowo, bez języka
+        kup/sprzedaj, z notą „ekstrapolacja z 4 punktów, nie prognoza". **Nie wchodzi do
+        composite dna/szczytu.** Wariant Dash (`app_dash.py`) bez tego panelu.
+      - Testy: `tests/test_cycle_projection.py` (17). **238 testów zielonych.**
 
 ---
 
