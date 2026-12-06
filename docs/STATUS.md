@@ -284,8 +284,11 @@
       - **Znane uproszczenia:** cena backfillu to zamknięcie dnia (cron zapisuje spot
         z godziny przebiegu); makro dobierane po dacie obserwacji, nie publikacji (M2).
       - Testy: `tests/test_gap_backfill.py` (20). **181 testów zielonych.**
-      - **Wykonanie na żywo:** do zrobienia przez użytkownika po scaleniu — Actions →
-        `backfill-gap` → Run workflow (najpierw podgląd, potem z odznaczonym `dry_run`).
+      - **WYKONANE NA ŻYWO (2026-12-06):** po scaleniu PR #7 workflow `backfill-gap`
+        uruchomiony trzy razy: podgląd (26 brakujących dni, 2026-11-09 → 2026-12-04;
+        Binance 451 → Kraken, FRED dostępny), zapis (**wstawiono 26 z 26**), kontrolny
+        podgląd (**0 brakujących dni**). Wartości podglądu zgodne z dashboardem sprzed
+        luki (cena ~75k i F&G 29 na 9.11, 200W MA ~67.9k, 111DMA ~76.1k, 350DMA ~75.7k).
 - [x] **23 — Baner „automat stoi” (świeżość historii)** — ZROBIONE (2026-12-06):
       - **Po co:** nagłówek pokazywał tylko wiek wpisu RĘCZNEGO; przestój crona (krok 22)
         przez 4 tygodnie nie był nigdzie widoczny. Decyzja użytkownika: zamiast
