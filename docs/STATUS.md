@@ -1,19 +1,13 @@
 # STATUS / Handover — BTC Bottom Tracker
 
-> Plik przekazania stanu między czatami w Projekcie. Aktualny stan: **kroki 13–18
-> (WARSTWA SPRZEDAŻY + MAKRO) ZAMKNIĘTE w kodzie — 138 testów zielonych**. Sygnały
-> szczytu (side=top), osobny licznik makro risk-off (side=macro), plan transz
-> sprzedaży (`exit_plan.py` + `sell_tranches`), UI z dwoma zegarami. Kroki 13–18
-> powstały w sesji Claude Cowork 2026-07-26 (plan: `claude/PLAN_SELL_SIDE.md`
-> w Projekcie); paczki patch aplikowane przez Claude Code lokalnie.
-> **Po pushu wykonać „Uruchomienie LIVE po v13" z README (bootstrap → migrate_13
-> → klucz FRED)** — do tego czasu live działa po staremu (fallbacki pre-v13).
-> Wdrożone na Streamlit Community Cloud (APP_MODE=live): https://btc-bottom-tracker-n5nan3lmjyvhyhcwprxqer.streamlit.app/ — repo PUBLICZNE.
+> Plik przekazania stanu między czatami w Projekcie. **Stan na 2026-12-06: kroki 00–25
+> w kodzie, 207 testów zielonych.** Dashboard działa w trybie LIVE na Streamlit Community
+> Cloud: https://btc-bottom-tracker-n5nan3lmjyvhyhcwprxqer.streamlit.app/ — repo PUBLICZNE.
+> Warstwa sprzedaży + makro (v13, kroki 13–19) działa na live od ~września 2026 (alerty
+> licznika szczytu #5/#6). Cron `ingest-daily` codziennie dopisuje odczyt do BigQuery;
+> od kroku 24 **MVRV Z i NUPL też liczą się same** (Coin Metrics) — ręcznie zostają już
+> tylko wieloryby (`whale_accumulating`) i ETF flows.
 > Architektura i instrukcje: README.md + docs/SETUP_GCP.md.
-> **2026-12-06:** kroki 21 (zegar F&G), 22 (backfill luk w historii) i 23 (baner „automat
-> stoi”) dopisane niżej — **191 testów zielonych**. Cron `ingest-daily` był wyłączony
-> przez GitHub od 2026-11-08 do 2026-12-05 (60 dni bez aktywności w repo) — włączony
-> ręcznie; od kroku 23 dashboard sam sygnalizuje taki przestój (patrz „Pułapki").
 > Ostatnia aktualizacja: 2026-12-06.
 
 ---
@@ -174,8 +168,8 @@
         ręczną z arkusza (UPSERT_FIELDS z kroku 13).
       - **CI/sekrety:** `ingest.yml` przekazuje `FRED_API_KEY` z GitHub Secrets
         (pusty sekret = ingest działa, makro puste); `secrets.toml.example` +
-        wpis FRED_API_KEY. **Do zrobienia ręcznie:** darmowy klucz FRED →
-        secrets.toml lokalnie + Streamlit Cloud Secrets + GitHub Secret `FRED_API_KEY`.
+        wpis FRED_API_KEY. **ZROBIONE:** klucz FRED ustawiony lokalnie, w Streamlit
+        Cloud Secrets i w GitHub Secrets (`FRED_API_KEY`).
       - **Uwaga sandbox:** w środowisku dev Claude sieć do Binance/Kraken/FRED jest
         blokowana (proxy) — łańcuch fallbacków zweryfikowany jako łagodna degradacja;
         realny fetch zweryfikować lokalnie: `BTT_DRY_RUN=1 python src/ingestion/run_ingest.py`.
@@ -259,10 +253,15 @@
       `fng_gauge_fig` w karcie Fear & Greed (`indicator_grid(fng_gauge=True)`) oraz wykres
       łączony „Cena vs 200W MA + Fear & Greed" (F&G na prawej osi 0–100, pasmo < 25 tłem,
       `connectgaps=False`). Osobny wykres F&G usunięty.
-      - **NIEWYPCHNIĘTE:** późniejsze poprawki (zegar przeniesiony do nagłówka jako trzecia
-        kolumna, cieńszy pasek, mocniejsze pasma) istnieją tylko jako niezacommitowane
-        zmiany na dysku użytkownika (`app.py`, `src/ui/components.py`). Live działa na
-        wersji z zegarem w karcie.
+      - **21b (2026-12-06):** wrześniowe poprawki, które zostały tylko na starym dysku,
+        odtworzone od nowa na main: zegar F&G w nagłówku jako trzecia kolumna
+        (`dual_composite_summary`, proporcje `[0.4, 0.4, 0.2]`), cienki biały pasek (0.18),
+        mocniejsze pasma (0.75/0.40), znacznik progu width 5, marginesy 40 px. Karta F&G
+        wróciła do postaci bez zegara (`fng_gauge` usunięty z `indicator_grid`); wykres
+        Pi Cycle przeniesiony do prawej kolumny. **Decyzja:** wartość i próg zegara pochodzą
+        z wiersza `fear_greed` wyniku DNA (`_find_indicator`) — gdy go brak w configu,
+        zegar pokazuje „brak danych" i próg 25. Stare niezacommitowane zmiany na starym
+        laptopie są nieaktualne — przed `git pull` tam: `git checkout -- app.py src/ui/components.py`.
 - [x] **22 — Uzupełnianie luk w historii (backfill)** — ZROBIONE (2026-12-06):
       - **Po co:** cron stał od 2026-11-08 do 2026-12-05 (patrz „Pułapki" — auto-wyłączenie
         po 60 dniach), więc w `indicator_readings` powstała dziura i wykresy się urywały.
@@ -305,6 +304,31 @@
       - Testy: `tests/test_pipeline_health.py` (10). **191 testów zielonych.** Render
         sprawdzony przez Streamlit AppTest na prawdziwym `app.py` z podmienionymi źródłami
         (demo, świeża historia, 2 i 3 dni, 27 dni, pusta historia, błąd BQ).
+- [x] **24 — MVRV Z + NUPL automatycznie (Coin Metrics)** — ZROBIONE (2026-12-06):
+      - **Po co:** cotygodniowy ręczny odczyt (bitbo) był wąskim gardłem — od czerwca do
+        grudnia nikt go nie zrobił, a cron przepisywał tę samą wartość codziennie.
+      - `src/ingestion/onchain_coinmetrics.py` — Coin Metrics Community API (darmowe, bez
+        klucza, limit 10 zapytań / 6 s): `CapMrktCurUSD` + `CapMVRVCur`, cała historia
+        dzienna od 2010-07-18 w jednym zapytaniu (cache 6 h w Streamlicie).
+        **NUPL = 1 − 1/MVRV**; **MVRV Z = (MC − RC) / std(MC)**, std z całej historii do
+        dnia odczytu (populacyjne) — wzór lookintobitcoin/bitbo, pod który skalibrowany
+        jest próg Z < 0. Coin Metrics publikuje z ~1-dniowym opóźnieniem (wartość = wczoraj).
+      - `run_ingest` i `app.py` (live): **auto wygrywa**, wpis z arkusza = fallback, gdy
+        API nie odpowie. `add_reading.py --mvrv/--nupl` zostaje jako fallback.
+      - **Licencja CC BY-NC 4.0** (użytek niekomercyjny, wymagane przypisanie) — podpis
+        `T.ONCHAIN_ATTRIBUTION` w stopce live.
+      - **Sprawdzone:** odpowiedź API na żywo (2026-12-05: MVRV 0.827 → NUPL −0.209; bitbo
+        pokazywało −0.20). **Do potwierdzenia po pierwszym cronie:** MVRV Z vs bitbo
+        (−0.27 na 2026-12-06) — sandbox Claude nie dociąga pełnej historii (proxy).
+      - Nie zrobione: backfill historycznych MVRV Z/NUPL w BQ (dziury czerwiec–grudzień
+        zostają; `mvrv_z_on(series, target)` jest gotowe pod backfill bez zaglądania w przyszłość).
+      - Testy: `tests/test_onchain.py` (13).
+- [x] **25 — Alerty: automatyczne zamykanie zastąpionego alertu** — ZROBIONE (2026-12-06):
+      `issue_payload` dopisuje znacznik `AUTO_CLOSE_MARKER`; po utworzeniu nowego alertu
+      `check_alerts` zamyka starsze otwarte alerty ze znacznikiem (komentarz „Zastąpiony
+      nowszym alertem #N"). Alerty sprzed kroku 25 (#1–#6, #9) nie mają znacznika i zostają
+      — o ich zamknięciu decyduje właściciel. Best-effort, nigdy nie wali crona.
+      Testy: 3 nowe w `test_alerts.py`. **207 testów zielonych.**
 
 ---
 
@@ -484,12 +508,16 @@ udostępniony SA jako writer.
 - **[ZROBIONE] Master prompt: „F&G < 25".** README.md, `ddl.sql` (commit `11f1e68`) oraz
   master prompt Projektu (instrukcje w ustawieniach Claude) — wszystkie spójne z configiem
   i `composite.py`. Dług zamknięty.
-- **[C — PRIORYTET] Zwężenie ról SA.** Service account ma szerokie `Editor`/`Viewer` — zwęzić do
+- **[C — DO POTWIERDZENIA] Zwężenie ról SA.** Notatki z wcześniejszych rozmów mówią, że
+  zostało zrobione (cron działa na wąskich rolach) — potwierdzić w konsoli GCP (IAM) i
+  wtedy zamknąć ten punkt. Opis pierwotny: Service account ma szerokie `Editor`/`Viewer` — zwęzić do
   **`BigQuery Job User`** + **`BigQuery Data Editor`** (i Sheets/Drive tylko tam, gdzie wymagane).
   Priorytet podniesiony w kroku 12: ten sam klucz SA leży teraz w **dwóch** miejscach (Streamlit
   Cloud + GitHub Secrets), więc minimalizacja uprawnień ogranicza skutki ewentualnego wycieku.
 
-## Do zrobienia ręcznie zanim ruszy LIVE (po stronie użytkownika)
+## Do zrobienia ręcznie zanim ruszy LIVE (HISTORYCZNE — live działa od czerwca 2026)
+
+Zostawione jako instrukcja odtworzenia środowiska od zera.
 
 1. DDL: tabela native `indicator_readings` tworzy się **sama** (run_ingest/backfill —
    `ensure_readings_table`). Ręcznie z `src/warehouse/ddl.sql` trzeba odpalić już tylko
@@ -548,6 +576,9 @@ udostępniony SA jako writer.
     automat nie pisze od ponad 2 dni. Cron dalej wyłączy się po 60 dniach bez commitów —
     baner sprawia, że widać to od razu, a naprawa to dwa kliknięcia. Trwałe rozwiązanie
     (gdyby było potrzebne): harmonogram poza GitHubem, np. Cloud Scheduler.
+- **Cron 06:00 UTC startuje realnie ~12–14 UTC:** GitHub opóźnia zaplanowane workflowy
+  przy dużym obciążeniu. Dzisiejszy wiersz pojawia się więc po południu czasu PL — to
+  normalne, baner (krok 23) reaguje dopiero po 2 dniach.
 - **Wpis ręczny bez `add_reading.py` (2026-12-06):** wiersz z 2026-12-06 w arkuszu został
   dopisany przez konektor Google Sheets (z telefonu), jako tekst z kropką dziesiętną — jak
   robi to skrypt. Źródła bez logowania: MVRV-Z i NUPL z `charts.bitbo.io` (MVRV-Z z
@@ -568,7 +599,9 @@ udostępniony SA jako writer.
 
 ## Pomocne: co Claude może zrobić sam w Projekcie
 
-- **Attach z GitHub przez „+"**: dociągnąć aktualne pliki repo do rozmowy (źródło prawdy).
-- **Google Drive**: czytać/kopiować/tworzyć pliki (głównie pod arkusz).
-- Czego NIE: konsola GCP (IAM/API/dataset/klucze), push na GitHub (robi Claude Code lokalnie),
-  pisanie po komórkach istniejącego arkusza (layout ręcznie albo przez gspread).
+- **Repo GitHub (od 2026-12-06):** Claude ma dostęp do repo — czyta kod, commituje na
+  gałęzie `claude/…`, otwiera PR-y i uruchamia workflowy (`workflow_dispatch`). Merge
+  robi właściciel (albo Claude na wyraźną prośbę). Lokalny Claude Code nie jest potrzebny.
+- **Google Sheets / Drive:** odczyt i dopisywanie wierszy w arkuszu (wpis z telefonu).
+- Czego NIE: konsola GCP (IAM/API/dataset/klucze), bezpośredni dostęp do BigQuery (klucz SA
+  jest tylko w GitHub Actions i Streamlit Cloud).

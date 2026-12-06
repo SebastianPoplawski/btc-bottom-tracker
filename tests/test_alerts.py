@@ -155,3 +155,38 @@ def test_snapshot_matches_evaluate_side():
     snap = alerts.snapshot(cfg, r)
     assert snap.bottom_met == c.evaluate_side(cfg, r, c.SIDE_BOTTOM).count_met
     assert snap.top_met == c.evaluate_side(cfg, r, c.SIDE_TOP).count_met
+
+
+# --------------------------------------------------------------------------- #
+# Krok 25: zamykanie zastąpionych alertów
+# --------------------------------------------------------------------------- #
+def _issue(num, body=None, labels=("alert",), pr=False, state="open"):
+    it = {"number": num, "state": state, "labels": [{"name": n} for n in labels],
+          "body": alerts.AUTO_CLOSE_MARKER if body is None else body}
+    if pr:
+        it["pull_request"] = {"url": "x"}
+    return it
+
+
+def test_issue_payload_has_auto_close_marker():
+    p = alerts.issue_payload(["x"], _snap())
+    assert alerts.AUTO_CLOSE_MARKER in p["body"]
+
+
+def test_issues_to_close_only_marked_older_alerts():
+    open_issues = [
+        _issue(9, body="stary alert bez znacznika"),   # sprzed kroku 25 — zostaje
+        _issue(10),                                      # zastąpiony
+        _issue(11, labels=("bug",)),                     # nie alert
+        _issue(12, pr=True),                             # PR
+        _issue(13),                                      # zastąpiony
+        _issue(14),                                      # nowy alert — nie zamykamy
+        _issue(15),                                      # nowszy niż nowy (wyścig) — zostaje
+        {"number": "zepsuty"},
+    ]
+    assert alerts.issues_to_close(open_issues, 14) == [10, 13]
+
+
+def test_issues_to_close_empty():
+    assert alerts.issues_to_close([], 5) == []
+    assert alerts.issues_to_close(None, 5) == []

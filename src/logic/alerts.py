@@ -153,4 +153,36 @@ def issue_payload(alerts: list[str], today: Snapshot,
     if app_url:
         lines += ["", f"Dashboard: {app_url}"]
     lines += ["", f"> {DISCLAIMER} Alert opisuje zmiany wg reguł Twojego frameworka."]
+    lines += ["", AUTO_CLOSE_MARKER]
     return {"title": title, "body": "\n".join(lines), "labels": ["alert"]}
+
+
+# Krok 25: znacznik w treści issue — tylko takie alerty zamykamy automatycznie,
+# gdy pojawi się nowszy. Starsze alerty (sprzed kroku 25) nie mają znacznika
+# i zostają nietknięte (ich los decyduje właściciel repo).
+AUTO_CLOSE_MARKER = "<!-- btt-alert:auto-close -->"
+
+
+def issues_to_close(open_issues: list, new_number: int) -> list[int]:
+    """Numery otwartych alertów do zamknięcia po utworzeniu alertu `new_number`.
+
+    Zamykamy tylko: issue (nie PR) z etykietą `alert`, ze znacznikiem
+    AUTO_CLOSE_MARKER w treści, o numerze MNIEJSZYM niż nowy alert."""
+    out: list[int] = []
+    for it in open_issues or []:
+        try:
+            num = int(it.get("number"))
+        except (TypeError, ValueError):
+            continue
+        if "pull_request" in it or num >= new_number:
+            continue
+        if it.get("state", "open") != "open":
+            continue
+        labels = {(lb.get("name") if isinstance(lb, dict) else lb)
+                  for lb in it.get("labels") or []}
+        if "alert" not in labels:
+            continue
+        if AUTO_CLOSE_MARKER not in (it.get("body") or ""):
+            continue
+        out.append(num)
+    return sorted(out)

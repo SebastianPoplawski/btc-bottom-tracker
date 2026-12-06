@@ -9,6 +9,11 @@ zero nowych sekretów; w workflow wystarczy `GITHUB_TOKEN` + `issues: write`).
 Alarmowane zmiany: licznik sygnałów DNA, licznik SZCZYTU, nowe "gotowe"
 transze DCA/sprzedaży. Logika porównania: src/logic/alerts.py (czysta).
 
+Krok 25: po utworzeniu nowego alertu poprzednie OTWARTE alerty z tym samym
+mechanizmem (znacznik `alerts.AUTO_CLOSE_MARKER` w treści) są zamykane z
+komentarzem „zastąpiony przez #N" — w skrzynce zostaje tylko aktualny stan.
+Alerty sprzed kroku 25 (bez znacznika) nie są ruszane.
+
 Zasady bezpieczeństwa przebiegu:
   - brak poprzedniego odczytu (pierwszy dzień / świeża tabela) -> brak alertu,
   - KAŻDY błąd (BQ, config, GitHub API) -> log + exit 0. Alerty są best-effort;
@@ -47,27 +52,54 @@ _COLS = ["reading_date", "price_usd", "mvrv_z_score", "nupl", "ma_200w",
          "fed_funds_delta_3m", "dxy_delta_3m", "m2_yoy", "etf_flows_usd_7d"]
 
 
-def _create_issue(payload: dict) -> bool:
-    """POST /repos/{repo}/issues przez GITHUB_TOKEN. True gdy utworzone."""
-    import requests
+def _gh() -> tuple[str, dict] | None:
+    """(bazowy URL repo, nagłówki) albo None, gdy brak tokenu/repo."""
     token = os.environ.get("GITHUB_TOKEN")
     repo = os.environ.get("GITHUB_REPOSITORY")
     if not token or not repo:
+        return None
+    return (f"https://api.github.com/repos/{repo}",
+            {"Authorization": f"Bearer {token}",
+             "Accept": "application/vnd.github+json",
+             "X-GitHub-Api-Version": "2022-11-28"})
+
+
+def _create_issue(payload: dict) -> int | None:
+    """POST /repos/{repo}/issues przez GITHUB_TOKEN. Numer issue albo None."""
+    import requests
+    gh = _gh()
+    if gh is None:
         print("  ! Brak GITHUB_TOKEN/GITHUB_REPOSITORY — pomijam tworzenie issue.")
-        return False
-    resp = requests.post(
-        f"https://api.github.com/repos/{repo}/issues",
-        json=payload,
-        headers={"Authorization": f"Bearer {token}",
-                 "Accept": "application/vnd.github+json",
-                 "X-GitHub-Api-Version": "2022-11-28"},
-        timeout=20,
-    )
+        return None
+    base, headers = gh
+    resp = requests.post(f"{base}/issues", json=payload, headers=headers, timeout=20)
     if resp.status_code == 201:
-        print(f"  Issue utworzone: {resp.json().get('html_url')}")
-        return True
+        data = resp.json()
+        print(f"  Issue utworzone: {data.get('html_url')}")
+        return data.get("number")
     print(f"  ! GitHub API {resp.status_code}: {resp.text[:300]}")
-    return False
+    return None
+
+
+def _close_superseded(new_number: int) -> None:
+    """Krok 25: zamknij starsze otwarte alerty ze znacznikiem (best-effort)."""
+    import requests
+    gh = _gh()
+    if gh is None:
+        return
+    base, headers = gh
+    try:
+        resp = requests.get(f"{base}/issues", headers=headers, timeout=20,
+                            params={"state": "open", "labels": "alert", "per_page": 100})
+        resp.raise_for_status()
+        for num in alerts.issues_to_close(resp.json(), new_number):
+            requests.post(f"{base}/issues/{num}/comments", headers=headers, timeout=20,
+                          json={"body": f"Zastąpiony nowszym alertem #{new_number}."})
+            r = requests.patch(f"{base}/issues/{num}", headers=headers, timeout=20,
+                               json={"state": "closed", "state_reason": "completed"})
+            print(f"  Zamknięto poprzedni alert #{num} (HTTP {r.status_code}).")
+    except Exception as exc:
+        print(f"  ! Zamykanie poprzednich alertów nie powiodło się ({exc}) — pomijam.")
 
 
 def main() -> None:
@@ -122,7 +154,9 @@ def main() -> None:
             print("--dry-run: issue NIE utworzone.")
             print(f"  Tytuł: {payload['title']}")
             return
-        _create_issue(payload)
+        new_number = _create_issue(payload)
+        if new_number:
+            _close_superseded(int(new_number))
     except Exception as exc:
         # Best-effort: alerty nigdy nie walą crona.
         print(f"  ! check_alerts: błąd ({exc}) — pomijam (exit 0).")

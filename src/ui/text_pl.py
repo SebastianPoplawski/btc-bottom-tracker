@@ -57,9 +57,13 @@ STATUS_PL = {
 }
 
 # Pomoc do kart wskaźników (krótko, po polsku)
+# krok 24: licencja Coin Metrics Community (CC BY-NC 4.0) wymaga przypisania źródła.
+ONCHAIN_ATTRIBUTION = ("MVRV Z i NUPL liczone z danych Coin Metrics Community "
+                       "(coinmetrics.io, licencja CC BY-NC 4.0).")
+
 INDICATOR_HELP = {
-    "mvrv_z_score": "MVRV Z-Score — dno gdy < 0 (lookintobitcoin).",
-    "nupl": "NUPL — dno gdy < 0 (kapitulacja).",
+    "mvrv_z_score": "MVRV Z-Score — dno gdy < 0. Liczony automatycznie (Coin Metrics).",
+    "nupl": "NUPL — dno gdy < 0 (kapitulacja). Liczony automatycznie (Coin Metrics).",
     "price_to_200w_ratio": "Cena / 200-tyg. średnia — dno gdy ≤ ~1.05 (blisko/poniżej MA).",
     "whale_accumulating": "Akumulacja wielorybów — ręczna flaga TAK/NIE.",
     "fear_greed": "Fear & Greed — dno gdy < 25 (pasmo Extreme Fear).",

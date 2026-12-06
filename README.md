@@ -20,6 +20,7 @@ Prowadzi plan zakupow transzami (DCA) i lustrzany **plan transz sprzedazy**.
 | Reczne dane + config | Google Sheets (`gspread` + service account) |
 | Hurtownia / historia | Google **BigQuery** (darmowy tier 10 GB / 1 TB zapytan mies.) |
 | Ceny / sentyment | Binance public API (200W MA, 111/350DMA; fallback Kraken), alternative.me (Fear & Greed) |
+| On-chain (MVRV Z, NUPL) | Coin Metrics Community API (darmowe, bez klucza; CC BY-NC 4.0) — liczone automatycznie |
 | Makro (risk-off) | FRED API (DFF, DTWEXBGS, M2SL) — darmowy klucz `FRED_API_KEY`; ETF flows recznie |
 | Hosting | Streamlit Community Cloud (deploy z publicznego repo GitHub) |
 
@@ -48,6 +49,7 @@ btc-bottom-tracker/
 │   │   ├── price_binance.py    #   zamkniecia tygodniowe (200W MA) + dzienne (111/350DMA); fallback Kraken
 │   │   ├── fear_greed_api.py   #   alternative.me
 │   │   ├── fred_api.py         #   makro FRED: Fed, dolar, M2 (krok 15)
+│   │   ├── onchain_coinmetrics.py # MVRV Z + NUPL z Coin Metrics (krok 24)
 │   │   ├── sheets.py           #   gspread: reczne wskazniki, progi, DCA, sell
 │   │   ├── run_ingest.py       #   orkiestrator dziennego ingestu (cron CI)
 │   │   ├── gap_backfill.py     #   uzupelnianie luk w historii z API (krok 22)

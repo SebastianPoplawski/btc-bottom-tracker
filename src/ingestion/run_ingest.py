@@ -6,9 +6,10 @@ z arkusza (sheets.py) i zapisuje komplet do `indicator_readings` przez `upsert_r
 
 Zasada laczenia pol:
   - AUTO wygrywa dla: price_usd, ma_200w, fear_greed, ma_111d, ma_350d (krok 15),
-    fed_funds_rate, fed_funds_delta_3m, dxy_proxy, dxy_delta_3m, m2_yoy (FRED, krok 15)
+    fed_funds_rate, fed_funds_delta_3m, dxy_proxy, dxy_delta_3m, m2_yoy (FRED, krok 15),
+    mvrv_z_score, nupl (Coin Metrics, krok 24)
     (gdy auto-fetch zawiedzie -> fallback na wartosc reczna z arkusza, jesli jest),
-  - RECZNE (arkusz) dostarcza: mvrv_z_score, nupl, whale_accumulating, whale_ratio,
+  - RECZNE (arkusz) dostarcza: whale_accumulating, whale_ratio,
     ath_date, days_since_ath, halving_date, etf_flows_usd_7d, notes.
 
 Uruchomienie z korzenia repo (APP_MODE=live, skonfigurowane BQ + Sheets):
@@ -25,7 +26,7 @@ from typing import Any, Optional
 
 # Importy dzialaja i jako pakiet, i przy bezposrednim uruchomieniu skryptu.
 try:
-    from . import price_binance, fear_greed_api, fred_api, sheets
+    from . import price_binance, fear_greed_api, fred_api, onchain_coinmetrics, sheets
     from ..warehouse import bigquery_client as wh
 except ImportError:  # python src/ingestion/run_ingest.py
     import os
@@ -36,6 +37,7 @@ except ImportError:  # python src/ingestion/run_ingest.py
     import price_binance          # type: ignore
     import fear_greed_api         # type: ignore
     import fred_api               # type: ignore
+    import onchain_coinmetrics    # type: ignore
     import sheets                 # type: ignore
     import bigquery_client as wh  # type: ignore
 
@@ -46,7 +48,8 @@ logger = logging.getLogger(__name__)
 _AUTO_FIELDS = ("price_usd", "ma_200w", "fear_greed",
                 "ma_111d", "ma_350d",
                 "fed_funds_rate", "fed_funds_delta_3m",
-                "dxy_proxy", "dxy_delta_3m", "m2_yoy")
+                "dxy_proxy", "dxy_delta_3m", "m2_yoy",
+                "mvrv_z_score", "nupl")
 
 
 @dataclass
@@ -92,6 +95,17 @@ def collect_values(reading_date: date, use_sheet_manual: bool = True) -> tuple[d
                 values[key] = val
     except Exception as exc:  # defensywnie: makro NIGDY nie wywala ingestu
         warnings.append(f"Makro FRED niedostepne ({exc}) — pola makro pominiete.")
+
+    # 2c) AUTO: MVRV Z + NUPL z Coin Metrics (krok 24). Awaria = arkusz jako fallback.
+    try:
+        oc = onchain_coinmetrics.get_onchain()
+        warnings += oc.warnings
+        if oc.mvrv_z_score is not None:
+            values["mvrv_z_score"] = round(oc.mvrv_z_score, 4)
+        if oc.nupl is not None:
+            values["nupl"] = round(oc.nupl, 4)
+    except Exception as exc:  # defensywnie: on-chain NIGDY nie wywala ingestu
+        warnings.append(f"Coin Metrics niedostepne ({exc}) — MVRV Z/NUPL z arkusza.")
 
     # 3) RECZNE z arkusza (najnowszy wiersz indicator_readings)
     if use_sheet_manual:
