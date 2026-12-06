@@ -50,6 +50,7 @@ btc-bottom-tracker/
 │   │   ├── fred_api.py         #   makro FRED: Fed, dolar, M2 (krok 15)
 │   │   ├── sheets.py           #   gspread: reczne wskazniki, progi, DCA, sell
 │   │   ├── run_ingest.py       #   orkiestrator dziennego ingestu (cron CI)
+│   │   ├── gap_backfill.py     #   uzupelnianie luk w historii z API (krok 22)
 │   │   └── mock.py             #   dane seed/demo (snapshot 2026-06-01)
 │   ├── warehouse/
 │   │   ├── bigquery_client.py  #   odczyt/zapis BQ, zapytania oszczedne kosztowo
@@ -63,6 +64,7 @@ btc-bottom-tracker/
 │       └── text_pl.py          #   polskie napisy UI + disclaimer
 ├── scripts/
 │   ├── add_reading.py          # tygodniowy wpis reczny do arkusza (upsert)
+│   ├── backfill_gap.py         # luki w historii BQ: insert-only (workflow backfill-gap)
 │   ├── backfill_history.py     # arkusz -> BigQuery (idempotentny MERGE)
 │   ├── bootstrap_sheet.py      # zakladki arkusza + niedestrukcyjny upgrade v13
 │   └── migrate_13.py           # migracja schematu v13 (external DDL)
@@ -70,7 +72,7 @@ btc-bottom-tracker/
 │   └── seed_snapshot_2026-06-01.json (+ CSV layoutow zakladek)
 ├── docs/
 │   └── SETUP_GCP.md, SETUP_GITHUB.md, SHEETS_LAYOUT.md, STATUS.md
-└── tests/                      # pytest — 138 testow (logika, schemat, ingestion, plany)
+└── tests/                      # pytest — 181 testow (logika, schemat, ingestion, plany)
 ```
 
 **Zasada architektury:** `ingestion` (skad dane) ⟂ `logic` (jak liczymy sygnaly)

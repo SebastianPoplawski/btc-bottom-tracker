@@ -10,7 +10,11 @@
 > → klucz FRED)** — do tego czasu live działa po staremu (fallbacki pre-v13).
 > Wdrożone na Streamlit Community Cloud (APP_MODE=live): https://btc-bottom-tracker-n5nan3lmjyvhyhcwprxqer.streamlit.app/ — repo PUBLICZNE.
 > Architektura i instrukcje: README.md + docs/SETUP_GCP.md.
-> Ostatnia aktualizacja: 2026-07-26.
+> **2026-12-06:** kroki 21 (zegar F&G) i 22 (backfill luk w historii) dopisane niżej —
+> **181 testów zielonych**. Cron `ingest-daily` był wyłączony przez GitHub od 2026-11-08
+> do 2026-12-05 (60 dni bez aktywności w repo) — włączony ręcznie; zapobieganie to
+> otwarta decyzja (patrz „Pułapki").
+> Ostatnia aktualizacja: 2026-12-06.
 
 ---
 
@@ -251,6 +255,37 @@
       - **Uwaga:** mail przyjdzie, jeśli obserwujesz własne repo (Watch → All activity
         lub Custom+Issues — domyślne dla właściciela) i masz włączone powiadomienia
         e-mail dla Issues w github.com/settings/notifications.
+- [x] **21 — Zegar F&G + F&G na wykresie ceny** — ZROBIONE (commit `c34e87d`, 2026-09-09):
+      `fng_gauge_fig` w karcie Fear & Greed (`indicator_grid(fng_gauge=True)`) oraz wykres
+      łączony „Cena vs 200W MA + Fear & Greed" (F&G na prawej osi 0–100, pasmo < 25 tłem,
+      `connectgaps=False`). Osobny wykres F&G usunięty.
+      - **NIEWYPCHNIĘTE:** późniejsze poprawki (zegar przeniesiony do nagłówka jako trzecia
+        kolumna, cieńszy pasek, mocniejsze pasma) istnieją tylko jako niezacommitowane
+        zmiany na dysku użytkownika (`app.py`, `src/ui/components.py`). Live działa na
+        wersji z zegarem w karcie.
+- [x] **22 — Uzupełnianie luk w historii (backfill)** — ZROBIONE (2026-12-06):
+      - **Po co:** cron stał od 2026-11-08 do 2026-12-05 (patrz „Pułapki" — auto-wyłączenie
+        po 60 dniach), więc w `indicator_readings` powstała dziura i wykresy się urywały.
+      - `src/ingestion/gap_backfill.py` — wyznacza brakujące dni w zakresie i odtwarza je
+        z HISTORII tych samych źródeł co cron: `price_usd` = dzienne zamknięcie
+        (Binance → Kraken), `ma_200w`/`ma_111d`/`ma_350d` liczone „na dany dzień”
+        (tylko z zamknięć znanych do tego dnia), `fear_greed` z historii alternative.me
+        (`fear_greed_api.fetch_fear_greed_history`), makro FRED po dacie obserwacji.
+      - **Wskaźniki ręczne NIE są uzupełniane** (MVRV-Z, NUPL, wieloryby, ETF) — w tych
+        dniach nikt ich nie odczytał, więc zostają NULL (na wykresie dziura, nie płaska
+        linia). Każdy wiersz ma `notes` z dopiskiem „backfill luki”.
+      - **Zapis insert-only:** `bigquery_client.insert_reading_if_absent` (MERGE bez gałęzi
+        UPDATE) + `read_reading_dates`. Istniejących wierszy nie da się nadpisać; powtórne
+        uruchomienie jest bezpieczne. Dzisiejszy dzień nigdy nie jest uzupełniany.
+      - **Uruchamianie:** workflow `backfill-gap` (`.github/workflows/backfill-gap.yml`,
+        tylko `workflow_dispatch`, domyślnie `dry_run`; własna grupa `concurrency`)
+        albo lokalnie `python scripts/backfill_gap.py [--start … --end …]
+        [--dry-run]`. Domyślny zakres: 60 dni wstecz do wczoraj.
+      - **Znane uproszczenia:** cena backfillu to zamknięcie dnia (cron zapisuje spot
+        z godziny przebiegu); makro dobierane po dacie obserwacji, nie publikacji (M2).
+      - Testy: `tests/test_gap_backfill.py` (20). **181 testów zielonych.**
+      - **Wykonanie na żywo:** do zrobienia przez użytkownika po scaleniu — Actions →
+        `backfill-gap` → Run workflow (najpierw podgląd, potem z odznaczonym `dry_run`).
 
 ---
 
@@ -482,6 +517,21 @@ udostępniony SA jako writer.
   (= `reading_date` − `ath_date`; gdy brak `reading_date` → dziś) w `composite.derive_values`.
   Wpisujesz ATH RAZ, nie aktualizujesz licznika co tydzień. Computed wygrywa z wpisem ręcznym;
   ręczny `days_since_ath` to fallback gdy `ath_date` puste (seed z oboma null działa bez zmian).
+- **Cron wyłączony po 60 dniach bez aktywności (2026-11-08 → 2026-12-05):** GitHub sam
+  wyłącza zaplanowane workflowy w publicznym repo, gdy przez 60 dni nie było aktywności
+  (ostatni commit: 2026-09-09). Objaw: wykresy urywają się, a nagłówek dashboardu tego NIE
+  sygnalizuje (pokazuje tylko wiek wpisu ręcznego). Naprawa: Actions → `ingest-daily` →
+  **Enable workflow** → Run workflow, potem `backfill-gap` (krok 22) na dziurę.
+  - **Zapobieganie — DECYZJA OTWARTA:** automatyczny „keepalive” (workflow sam się
+    ponownie włącza przez API) działa technicznie, ale GitHub zablokował najpopularniejszą
+    akcję tego typu (`gautamkrishnar/keepalive-workflow`) za naruszenie regulaminu — NIE
+    wdrożono bez świadomej decyzji. Opcje zgodne z zasadami: realna aktywność w repo co
+    < 60 dni, baner w dashboardzie o wieku ostatniego wiersza automatu, przypomnienie
+    w kalendarzu, albo przeniesienie harmonogramu poza GitHub (np. Cloud Scheduler).
+- **Wpis ręczny bez `add_reading.py` (2026-12-06):** wiersz z 2026-12-06 w arkuszu został
+  dopisany przez konektor Google Sheets (z telefonu), jako tekst z kropką dziesiętną — jak
+  robi to skrypt. Źródła bez logowania: MVRV-Z i NUPL z `charts.bitbo.io` (MVRV-Z z
+  CryptoQuant ma INNY wzór — nie mieszać).
 
 ## Czego pilnować
 
