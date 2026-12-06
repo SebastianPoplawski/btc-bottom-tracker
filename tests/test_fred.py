@@ -118,6 +118,8 @@ def _stub_onchain(monkeypatch, ri):
     """Krok 24: Coin Metrics bez sieci (testy makro nie dotycza on-chain)."""
     monkeypatch.setattr(ri.onchain_coinmetrics, "get_onchain",
                         lambda: ri.onchain_coinmetrics.OnchainData())
+    monkeypatch.setattr(ri.etf_flows_api, "get_etf_flows",
+                        lambda: ri.etf_flows_api.EtfFlows())
 
 
 def test_collect_values_includes_macro_and_pi_cycle(monkeypatch):

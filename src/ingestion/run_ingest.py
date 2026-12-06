@@ -7,10 +7,10 @@ z arkusza (sheets.py) i zapisuje komplet do `indicator_readings` przez `upsert_r
 Zasada laczenia pol:
   - AUTO wygrywa dla: price_usd, ma_200w, fear_greed, ma_111d, ma_350d (krok 15),
     fed_funds_rate, fed_funds_delta_3m, dxy_proxy, dxy_delta_3m, m2_yoy (FRED, krok 15),
-    mvrv_z_score, nupl (Coin Metrics, krok 24)
+    mvrv_z_score, nupl (Coin Metrics, krok 24), etf_flows_usd_7d (SoSoValue, krok 26)
     (gdy auto-fetch zawiedzie -> fallback na wartosc reczna z arkusza, jesli jest),
   - RECZNE (arkusz) dostarcza: whale_accumulating, whale_ratio,
-    ath_date, days_since_ath, halving_date, etf_flows_usd_7d, notes.
+    ath_date, days_since_ath, halving_date, notes.
 
 Uruchomienie z korzenia repo (APP_MODE=live, skonfigurowane BQ + Sheets):
     python src/ingestion/run_ingest.py          # zapis
@@ -26,7 +26,7 @@ from typing import Any, Optional
 
 # Importy dzialaja i jako pakiet, i przy bezposrednim uruchomieniu skryptu.
 try:
-    from . import price_binance, fear_greed_api, fred_api, onchain_coinmetrics, sheets
+    from . import price_binance, fear_greed_api, fred_api, onchain_coinmetrics, etf_flows_api, sheets
     from ..warehouse import bigquery_client as wh
 except ImportError:  # python src/ingestion/run_ingest.py
     import os
@@ -38,6 +38,7 @@ except ImportError:  # python src/ingestion/run_ingest.py
     import fear_greed_api         # type: ignore
     import fred_api               # type: ignore
     import onchain_coinmetrics    # type: ignore
+    import etf_flows_api          # type: ignore
     import sheets                 # type: ignore
     import bigquery_client as wh  # type: ignore
 
@@ -49,7 +50,7 @@ _AUTO_FIELDS = ("price_usd", "ma_200w", "fear_greed",
                 "ma_111d", "ma_350d",
                 "fed_funds_rate", "fed_funds_delta_3m",
                 "dxy_proxy", "dxy_delta_3m", "m2_yoy",
-                "mvrv_z_score", "nupl")
+                "mvrv_z_score", "nupl", "etf_flows_usd_7d")
 
 
 @dataclass
@@ -106,6 +107,15 @@ def collect_values(reading_date: date, use_sheet_manual: bool = True) -> tuple[d
             values["nupl"] = round(oc.nupl, 4)
     except Exception as exc:  # defensywnie: on-chain NIGDY nie wywala ingestu
         warnings.append(f"Coin Metrics niedostepne ({exc}) — MVRV Z/NUPL z arkusza.")
+
+    # 2d) AUTO: przeplywy spot ETF 7d z SoSoValue (krok 26). Bez klucza/awaria = arkusz.
+    try:
+        etf = etf_flows_api.get_etf_flows()
+        warnings += etf.warnings
+        if etf.etf_flows_usd_7d is not None:
+            values["etf_flows_usd_7d"] = round(etf.etf_flows_usd_7d, 2)
+    except Exception as exc:  # defensywnie: ETF NIGDY nie wywala ingestu
+        warnings.append(f"SoSoValue niedostepne ({exc}) — przeplywy ETF z arkusza.")
 
     # 3) RECZNE z arkusza (najnowszy wiersz indicator_readings)
     if use_sheet_manual:

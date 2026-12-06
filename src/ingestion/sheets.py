@@ -49,7 +49,7 @@ TAB_SELL = os.getenv("SHEET_TAB_SELL", "sell_tranches")  # krok 13 (warstwa sprz
 
 # Kolumny indicator_readings = pola upsertu z bigquery_warehouse + reading_date.
 # Krok 13 dokłada: ma_111d/ma_350d (Pi Cycle, AUTO), halving_date (ręczne, RAZ),
-# makro (FRED AUTO: fed_funds_*, dxy_*, m2_yoy; ręcznie: etf_flows_usd_7d).
+# makro (FRED AUTO: fed_funds_*, dxy_*, m2_yoy; etf_flows_usd_7d: AUTO SoSoValue od kroku 26, arkusz = fallback).
 READING_NUMERIC = ["price_usd", "mvrv_z_score", "nupl", "ma_200w", "whale_ratio",
                    "ma_111d", "ma_350d",
                    "fed_funds_rate", "fed_funds_delta_3m",
