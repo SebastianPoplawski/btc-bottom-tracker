@@ -58,6 +58,7 @@ btc-bottom-tracker/
 │   ├── logic/
 │   │   ├── composite.py        #   sygnaly bottom/top/macro (side) + werdykty
 │   │   ├── dca.py              #   plan zakupow transzami
+│   │   ├── pipeline_health.py  #   swiezosc historii z automatu -> baner (krok 23)
 │   │   └── exit_plan.py        #   plan transz sprzedazy (lustro DCA; krok 16)
 │   └── ui/
 │       ├── components.py       #   zegary / karty / panele / wykresy
@@ -72,7 +73,7 @@ btc-bottom-tracker/
 │   └── seed_snapshot_2026-06-01.json (+ CSV layoutow zakladek)
 ├── docs/
 │   └── SETUP_GCP.md, SETUP_GITHUB.md, SHEETS_LAYOUT.md, STATUS.md
-└── tests/                      # pytest — 181 testow (logika, schemat, ingestion, plany)
+└── tests/                      # pytest — 191 testow (logika, schemat, ingestion, plany)
 ```
 
 **Zasada architektury:** `ingestion` (skad dane) ⟂ `logic` (jak liczymy sygnaly)
