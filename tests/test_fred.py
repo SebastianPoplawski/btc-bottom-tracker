@@ -114,6 +114,12 @@ def test_get_macro_partial_failure(monkeypatch):
 # --------------------------------------------------------------------------- #
 # run_ingest.collect_values — montaz pol makro + MA Pi Cycle
 # --------------------------------------------------------------------------- #
+def _stub_onchain(monkeypatch, ri):
+    """Krok 24: Coin Metrics bez sieci (testy makro nie dotycza on-chain)."""
+    monkeypatch.setattr(ri.onchain_coinmetrics, "get_onchain",
+                        lambda: ri.onchain_coinmetrics.OnchainData())
+
+
 def test_collect_values_includes_macro_and_pi_cycle(monkeypatch):
     import price_binance as pb
     import fear_greed_api as fga
@@ -127,6 +133,7 @@ def test_collect_values_includes_macro_and_pi_cycle(monkeypatch):
     monkeypatch.setattr(ri.fred_api, "get_macro", lambda: fa.MacroData(
         fed_funds_rate=4.5, fed_funds_delta_3m=0.5, dxy_proxy=120.0,
         dxy_delta_3m=-1.2, m2_yoy=3.0, warnings=["nota"]))
+    _stub_onchain(monkeypatch, ri)
 
     values, warnings = ri.collect_values(date(2026, 7, 26), use_sheet_manual=False)
     assert values["ma_111d"] == 90000.0 and values["ma_350d"] == 60000.0
@@ -152,6 +159,7 @@ def test_collect_values_macro_failure_does_not_break(monkeypatch):
     def boom():
         raise RuntimeError("FRED down")
     monkeypatch.setattr(ri.fred_api, "get_macro", boom)
+    _stub_onchain(monkeypatch, ri)
 
     values, warnings = ri.collect_values(date(2026, 7, 26), use_sheet_manual=False)
     assert "fed_funds_rate" not in values

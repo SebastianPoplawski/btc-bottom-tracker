@@ -264,9 +264,6 @@ def read_readings(book: "gspread.Spreadsheet") -> tuple[pd.DataFrame, Validation
         fg = df["fear_greed"].dropna()
         if ((fg < 0) | (fg > 100)).any():
             vr.warn(f"[{TAB_READINGS}] fear_greed poza 0–100.")
-    for c in ("mvrv_z_score", "nupl"):
-        if c in df.columns and df[c].isna().any():
-            vr.warn(f"[{TAB_READINGS}] brak '{c}' w niektórych wierszach (wskaźnik ręczny).")
     if "whale_accumulating" in df.columns and df["whale_accumulating"].isna().any():
         vr.warn(f"[{TAB_READINGS}] 'whale_accumulating' niesparsowane (oczekiwane TRUE/FALSE).")
 

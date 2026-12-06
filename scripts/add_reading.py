@@ -14,6 +14,10 @@ NADPISYWANE sa tylko pola, ktore podasz; reszta komorek w wierszu zostaje nietkn
 
 Pola AUTO (price_usd, ma_200w, fear_greed) celowo zostawiamy puste — dociaga je API.
 
+Krok 24: MVRV Z i NUPL licza sie AUTOMATYCZNIE (Coin Metrics) w cronie i w aplikacji.
+--mvrv/--nupl zostaja jako FALLBACK — uzywane tylko, gdy Coin Metrics nie odpowie.
+W petli tygodniowej wystarczy juz tylko --whale (i ewentualnie --etf-flows).
+
 Poswiadczenia (tak samo jak reszta aplikacji — klucz NIGDY na sztywno w kodzie):
   GOOGLE_APPLICATION_CREDENTIALS = sciezka do pliku klucza JSON, lub
   GCP_SERVICE_ACCOUNT_JSON       = cala tresc JSON.

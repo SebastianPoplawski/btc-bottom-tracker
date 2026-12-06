@@ -108,6 +108,16 @@ def _load_live() -> dict:
                 reading[key] = val
     except Exception as exc:
         warnings.append(f"Makro FRED niedostępne ({exc}).")
+    try:                                      # krok 24: MVRV Z + NUPL (Coin Metrics)
+        import onchain_coinmetrics
+        oc = onchain_coinmetrics.get_onchain()
+        warnings += oc.warnings
+        if oc.mvrv_z_score is not None:
+            reading["mvrv_z_score"] = oc.mvrv_z_score
+        if oc.nupl is not None:
+            reading["nupl"] = oc.nupl
+    except Exception as exc:
+        warnings.append(f"Coin Metrics niedostępne ({exc}) — MVRV Z/NUPL z arkusza.")
 
     # 3) Historia z BigQuery (pod wykresy) — opcjonalna
     history_ok = True
@@ -245,6 +255,8 @@ def main() -> None:
         + list(data["warnings"]) + list(dca_state.warnings) + list(exit_state.warnings)
     )
     ui.footer(composite.DISCLAIMER)
+    if not settings.is_demo:
+        st.caption(T.ONCHAIN_ATTRIBUTION)       # krok 24: przypisanie Coin Metrics (CC BY-NC)
 
 
 main()
