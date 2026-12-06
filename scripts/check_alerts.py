@@ -14,6 +14,11 @@ mechanizmem (znacznik `alerts.AUTO_CLOSE_MARKER` w treści) są zamykane z
 komentarzem „zastąpiony przez #N" — w skrzynce zostaje tylko aktualny stan.
 Alerty sprzed kroku 25 (bez znacznika) nie są ruszane.
 
+Krok 27: plany transz (DCA i sprzedaży) czytane NAJPIERW z arkusza (gspread —
+dokładnie to samo źródło co dashboard), a BigQuery external (`dca_tranches_ext`,
+`sell_tranches_ext`) jest tylko fallbackiem. Wcześniej brak tabeli
+`dca_tranches_ext` w BQ po cichu wyłączał alerty o „gotowych" transzach.
+
 Zasady bezpieczeństwa przebiegu:
   - brak poprzedniego odczytu (pierwszy dzień / świeża tabela) -> brak alertu,
   - KAŻDY błąd (BQ, config, GitHub API) -> log + exit 0. Alerty są best-effort;
@@ -40,6 +45,7 @@ _here = os.path.dirname(os.path.abspath(__file__))
 _root = os.path.join(_here, "..")
 sys.path.insert(0, os.path.join(_root, "src", "logic"))
 sys.path.insert(0, os.path.join(_root, "src", "warehouse"))
+sys.path.insert(0, os.path.join(_root, "src", "ingestion"))
 import alerts                  # type: ignore  # noqa: E402
 import bigquery_client as wh   # type: ignore  # noqa: E402
 
@@ -102,6 +108,36 @@ def _close_superseded(new_number: int) -> None:
         print(f"  ! Zamykanie poprzednich alertów nie powiodło się ({exc}) — pomijam.")
 
 
+def _nonempty(df):
+    return df if df is not None and not getattr(df, "empty", True) else None
+
+
+def _load_plans() -> tuple:
+    """(dca_df, sell_df) — arkusz najpierw (jak dashboard), BQ external fallback.
+    Pusty/niedostępny plan -> None (transze poza alertem, z komunikatem w logu)."""
+    dca_df = sell_df = None
+    try:
+        import sheets  # type: ignore  # gspread; GOOGLE_SHEET_ID + klucz SA z env
+        book = sheets.open_book()
+        dca_df = _nonempty(sheets.read_dca(book)[0])
+        sell_df = _nonempty(sheets.read_sell(book)[0])
+        print(f"  Plany transz z arkusza: DCA {0 if dca_df is None else len(dca_df)}, "
+              f"sprzedaż {0 if sell_df is None else len(sell_df)}.")
+    except Exception as exc:
+        print(f"  ! Arkusz niedostępny ({exc}) — plany transz z BigQuery.")
+    if dca_df is None:
+        try:
+            dca_df = _nonempty(wh.read_dca_tranches())
+        except Exception as exc:
+            print(f"  ! dca_tranches niedostępne ({exc}) — transze DCA poza alertem.")
+    if sell_df is None:
+        try:
+            sell_df = _nonempty(wh.read_sell_tranches())  # ma własny fallback (pusty DF)
+        except Exception as exc:
+            print(f"  ! sell_tranches niedostępne ({exc}) — transze sprzedaży poza alertem.")
+    return dca_df, sell_df
+
+
 def main() -> None:
     try:
         sys.stdout.reconfigure(encoding="utf-8")
@@ -122,15 +158,8 @@ def main() -> None:
         today_row = hist.iloc[-1].to_dict()
         prev_row = hist.iloc[-2].to_dict()
 
-        # Plany transz — tolerancyjnie (brak tabeli/pusta -> None).
-        try:
-            dca_df = wh.read_dca_tranches()
-        except Exception as exc:
-            print(f"  ! dca_tranches niedostępne ({exc}) — transze DCA poza alertem.")
-            dca_df = None
-        sell_df = wh.read_sell_tranches()  # ma własny fallback (pusty DF)
-        if sell_df is not None and getattr(sell_df, "empty", False):
-            sell_df = None
+        # Plany transz — arkusz najpierw, BQ fallback (krok 27).
+        dca_df, sell_df = _load_plans()
 
         today = alerts.snapshot(config, today_row, dca_df, sell_df)
         prev = alerts.snapshot(config, prev_row, dca_df, sell_df)
