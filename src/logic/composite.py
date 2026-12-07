@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, timedelta
 from typing import Any, Mapping, Optional
 
 DISCLAIMER = "Narzędzie analityczne, nie porada inwestycyjna."
@@ -337,6 +337,7 @@ class IndicatorResult:
     met: Optional[bool]              # None = nie da się ocenić (brak danych/progu)
     contribution: float              # wkład do weighted_met (0 gdy niespełniony)
     note: str = ""
+    window_end: Optional[date] = None  # 'between': dzień, w którym okno się skończyło (gdy już minęło)
 
 
 @dataclass
@@ -484,6 +485,12 @@ def evaluate(config: Any, reading: Any, graded_fng: bool = False,
             note=note,
         ))
 
+    as_of = _coerce_date(_get(reading, "reading_date"))
+    # Okno czasowe (np. 300–400 dni od ATH) jest ustalone Z GÓRY i nie przesuwa się po
+    # fakcie: gdy już minęło, zapisz dzień końca, żeby UI mogło to powiedzieć wprost.
+    for r in results:
+        r.window_end = window_end_date(r, as_of)
+
     # Composite — wyłącznie aktywne wskaźniki
     active = [r for r in results if r.active]
     evaluable = [r for r in active if r.met is not None]
@@ -504,8 +511,21 @@ def evaluate(config: Any, reading: Any, graded_fng: bool = False,
         indicators=results,
         verdict=build_verdict(count_met, count_active, count_evaluable, side),
         warnings=warnings,
-        as_of=_coerce_date(_get(reading, "reading_date")),
+        as_of=as_of,
     )
+
+
+def window_end_date(result: IndicatorResult, as_of: Optional[date]) -> Optional[date]:
+    """Dzień końca okna 'between' liczonego w dniach (days_since_ath), gdy okno już minęło.
+
+    None, gdy to nie wskaźnik dniowy, brak daty/wartości albo okno jeszcze trwa.
+    """
+    if result.indicator != "days_since_ath" or result.operator != "between":
+        return None
+    value, upper = _to_number(result.value), result.threshold_value2
+    if as_of is None or value is None or upper is None or value <= upper:
+        return None
+    return as_of - timedelta(days=int(round(value - upper)))
 
 
 def evaluate_side(config: Any, reading: Any, side: str = SIDE_BOTTOM,

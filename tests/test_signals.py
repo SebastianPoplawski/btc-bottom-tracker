@@ -302,3 +302,21 @@ def test_no_config_warns():
 def test_disclaimer_present():
     res = c.evaluate(make_config(), seed_reading())
     assert res.disclaimer == c.DISCLAIMER
+
+
+# --- okno czasowe od ATH: dzień końca, gdy już minęło (2026-12-07) ---------- #
+def test_days_since_ath_window_end_when_passed():
+    from datetime import date as _d
+    C = c
+    cfg = [{"indicator": "days_since_ath", "operator": "between", "threshold_value": 300,
+            "threshold_value2": 400, "weight": 1.0, "active": True}]
+    late = C.evaluate(cfg, {"reading_date": _d(2026, 12, 6), "ath_date": _d(2025, 10, 6)})
+    r = late.indicators[0]
+    assert r.value == 426 and r.met is False
+    assert r.window_end == _d(2026, 11, 10)
+    inside = C.evaluate(cfg, {"reading_date": _d(2026, 9, 1), "ath_date": _d(2025, 10, 6)}).indicators[0]
+    assert inside.met is True and inside.window_end is None
+    early = C.evaluate(cfg, {"reading_date": _d(2026, 1, 1), "ath_date": _d(2025, 10, 6)}).indicators[0]
+    assert early.met is False and early.window_end is None
+    nodate = C.evaluate(cfg, {"days_since_ath": 500}).indicators[0]
+    assert nodate.window_end is None
