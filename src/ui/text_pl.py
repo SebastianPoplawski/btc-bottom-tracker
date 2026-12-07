@@ -78,8 +78,14 @@ INDICATOR_HELP = {
     "price_to_200w_ratio": "Cena / 200-tyg. średnia — dno gdy ≤ ~1.05 (blisko/poniżej MA).",
     "whale_accumulating": "Akumulacja wielorybów — ręczna flaga TAK/NIE.",
     "fear_greed": "Fear & Greed — dno gdy < 25 (pasmo Extreme Fear).",
-    "days_since_ath": "Czas od ATH — dno ~300–400 dni (10–13 mies.).",
+    "days_since_ath": "Czas od ATH — dno ~300–400 dni (10–13 mies.), próg ustalony z góry.",
 }
+
+
+def window_ended_text(end) -> str:
+    """Podpis karty, gdy okno czasowe już minęło (bez rekomendacji)."""
+    return (f"Okno minęło {end.strftime('%d.%m.%Y')} — warunek pozostaje niespełniony "
+            "(okna nie przesuwamy po fakcie).")
 # krok 17: pomoc dla kart strony szczytu (te same klucze wskaźników, inna reguła)
 INDICATOR_HELP_TOP = {
     "mvrv_z_score": "MVRV Z-Score — szczyt gdy > 5 (malejące szczyty cykli).",

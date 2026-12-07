@@ -290,6 +290,8 @@ def _indicator_card(container, ind: Any, threshold_prefix: str = "próg dna:",
             f"<div class='btt-card-thr'>{threshold_prefix} {thr_str}</div>",
             unsafe_allow_html=True,
         )
+        if getattr(ind, "window_end", None) is not None:
+            st.caption(T.window_ended_text(ind.window_end))
         if help_txt:
             st.caption(help_txt)
 
