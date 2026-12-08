@@ -13,7 +13,8 @@ from __future__ import annotations
 
 import os
 import sys
-from datetime import date
+from datetime import date, datetime
+from zoneinfo import ZoneInfo
 from typing import Any, Optional
 
 import streamlit as st
@@ -40,10 +41,14 @@ import components as ui            # src/ui/components.py
 import text_pl as T               # src/ui/text_pl.py
 
 
+LOCAL_TZ = ZoneInfo("Europe/Warsaw")
+CACHE_TTL_S = 900   # cena/F&G/arkusz odswiezane najpozniej co 15 min
+
+
 # --------------------------------------------------------------------------- #
 # Ładowanie danych (cache). Zwracamy wyłącznie struktury picklowalne.
 # --------------------------------------------------------------------------- #
-@st.cache_data(ttl=900, show_spinner=False)
+@st.cache_data(ttl=CACHE_TTL_S, show_spinner=False)
 def _load_demo() -> dict:
     import mock
     seed = mock.load_seed()
@@ -62,7 +67,7 @@ def _load_demo() -> dict:
     }
 
 
-@st.cache_data(ttl=900, show_spinner=False)
+@st.cache_data(ttl=CACHE_TTL_S, show_spinner=False)
 def _load_live() -> dict:
     """Live: Sheets (config/dca/odczyty ręczne + świeżość) + auto-fetch (Binance, F&G)
     + historia z BigQuery. Każde źródło osobno opakowane — błąd jednego nie wywala apki."""
@@ -86,6 +91,9 @@ def _load_live() -> dict:
     # 2) Auto-fetch — nadpisuje price/ma/fng/makro gdy dostępne
     pdata = price_binance.get_price_and_ma()
     warnings += pdata.warnings
+    # Moment pobrania ceny (czas warszawski) — naglowek mowi, ze cena jest na zywo,
+    # a data w arkuszu dotyczy tylko recznych wpisow (wieloryby, notatki).
+    price_fetched_at = datetime.now(LOCAL_TZ) if pdata.price_usd is not None else None
     if pdata.price_usd is not None:
         reading["price_usd"] = pdata.price_usd
     if pdata.ma_200w is not None:
@@ -146,7 +154,8 @@ def _load_live() -> dict:
         "history_ok": history_ok,
         "dca_df": dca_df,
         "sell_df": bundle.sell,               # krok 17: plan transz sprzedaży
-        "freshness_msg": bundle.freshness.message,
+        "freshness_msg": T.header_freshness_message(
+            bundle.freshness.message, price_fetched_at, CACHE_TTL_S // 60),
         "as_of": bundle.freshness.latest_date,
         "warnings": warnings,
     }
