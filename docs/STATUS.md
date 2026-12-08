@@ -1,7 +1,7 @@
 # STATUS / Handover — BTC Bottom Tracker
 
-> Plik przekazania stanu między czatami w Projekcie. **Stan na 2026-12-06: kroki 00–28
-> w kodzie, 238 testów zielonych.** Dashboard działa w trybie LIVE na Streamlit Community
+> Plik przekazania stanu między czatami w Projekcie. **Stan na 2026-12-08: kroki 00–29
+> w kodzie, 242 testy zielone.** Dashboard działa w trybie LIVE na Streamlit Community
 > Cloud: https://btc-bottom-tracker-n5nan3lmjyvhyhcwprxqer.streamlit.app/ — repo PUBLICZNE.
 > Warstwa sprzedaży + makro (v13, kroki 13–19) działa na live od ~września 2026 (alerty
 > licznika szczytu #5/#6). Cron `ingest-daily` codziennie dopisuje odczyt do BigQuery;
@@ -377,6 +377,16 @@
         kup/sprzedaj, z notą „ekstrapolacja z 4 punktów, nie prognoza". **Nie wchodzi do
         composite dna/szczytu.** Wariant Dash (`app_dash.py`) bez tego panelu.
       - Testy: `tests/test_cycle_projection.py` (17). **238 testów zielonych.**
+- [x] **29 — Panel „Wzrosty od dna do szczytu w poprzednich cyklach"** — ZROBIONE (2026-12-08):
+      - Pod panelem projekcji (ten sam `try` w `app.py`), te same dane `data/cycle_history.json`.
+      - Logika: `cycle_projection.rise_legs / summarize_rises / rise_conclusions` (czyste).
+        Tabela: dno (data, cena) → szczyt, mnożnik, wzrost %, czas (mies./dni):
+        ×579 (25 mies.), ×130 (35), ×22 (35), ×8.2 (34). Wnioski: każdy mnożnik 4.5/5.9/2.7×
+        mniejszy od poprzedniego; pasmo z ekstrapolacji = `rise_band` panelu projekcji
+        (×1.6–×3.0, bez osobnego liczenia); czas dno→szczyt stabilny ~35 mies.; dno bieżącego
+        cyklu niepotwierdzone, więc baza mnożnika nieznana. Źródło z `_meta.zrodlo` w podpisie.
+      - Opis historii, nie prognoza; nie zmienia progów ani checklisty dna.
+      - Testy: +3 w `tests/test_cycle_projection.py`. **242 testy zielone.**
 
 ---
 
