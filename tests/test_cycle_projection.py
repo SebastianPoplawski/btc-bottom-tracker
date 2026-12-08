@@ -133,3 +133,33 @@ def test_no_trade_language_in_texts():
     for word in ("kup", "sprzedaj", "rekomend"):
         assert word not in blob
     assert "nie prognoz" in blob
+
+
+# --- wzrosty dno -> szczyt w poprzednich cyklach -------------------------------
+def test_rise_legs_match_rise_multiples():
+    h = cp.parse_cycle_history(raw())
+    legs = cp.rise_legs(h)
+    assert [round(l.multiple, 6) for l in legs] == [round(m, 6) for _, m in cp.rise_multiples(h)]
+    assert legs[0].label == "2011–2013" and legs[-1].peak_usd == 100000
+    assert legs[0].gain_pct == pytest.approx((1000 / 10 - 1) * 100)
+    assert legs[-1].days == (date(2025, 10, 6) - date(2022, 11, 21)).days
+
+
+def test_summarize_rises_repo_config():
+    h = cp.load_cycle_history()
+    st_ = cp.compute_cycle_projection(h)
+    s = cp.summarize_rises(h, st_.rise_band)
+    mults = [l.multiple for l in s.legs]
+    assert all(a > b for a, b in zip(mults, mults[1:]))        # malejące mnożniki
+    assert all(f > 1 for f in s.shrink_factors)
+    assert all(33 < m < 37 for m in s.months_last3)            # ~35 mies.
+    txt = " ".join(cp.rise_conclusions(s))
+    assert "nie jest potwierdzone" in txt
+    for word in ("kup", "sprzeda"):
+        assert word not in txt.lower()
+
+
+def test_rise_conclusions_without_band():
+    s = cp.summarize_rises(cp.parse_cycle_history(raw()))
+    txt = " ".join(cp.rise_conclusions(s))
+    assert "Przedłużenie" not in txt and "Najwcześniejszy (2011–2013)" in txt

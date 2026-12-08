@@ -550,6 +550,30 @@ def cycle_projection_panel(state: Any, position_msg: Optional[str] = None,
     st.caption(T.CYCLE_NOTE + " " + T.CYCLE_SOURCE_HINT)
 
 
+def cycle_rises_panel(summary: Any, conclusions: list[str], source_note: str = "") -> None:
+    """Wzrosty dno -> szczyt w poprzednich cyklach + wnioski (opis historii)."""
+    import pandas as pd
+    st.markdown(f"#### {T.SECTION_CYCLE_RISES}")
+
+    def _px(v: float) -> str:
+        return T.usd(v) if v >= 100 else f"${v:.2f}"
+
+    rows = [{
+        "Cykl": l.label,
+        "Dno": f"{_px(l.bottom_usd)} ({l.bottom_date.isoformat()})",
+        "Szczyt": f"{_px(l.peak_usd)} ({l.peak_date.isoformat()})",
+        "Mnożnik": f"×{l.multiple:.1f}",
+        "Wzrost": f"+{l.gain_pct:,.0f}%".replace(",", " "),
+        "Czas": f"{l.months:.0f} mies. ({l.days} dni)",
+    } for l in summary.legs]
+    st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
+    st.markdown("**Co wynika z historii**")
+    for c in conclusions:
+        st.write("• " + c)
+    src = f" Źródło: {source_note}" if source_note else ""
+    st.caption(T.CYCLE_RISES_NOTE + src + " " + T.CYCLE_SOURCE_HINT)
+
+
 # --------------------------------------------------------------------------- #
 # Panel transz SPRZEDAŻY (krok 17) — lustro dca_panel; alokacje w % pozycji
 # --------------------------------------------------------------------------- #
