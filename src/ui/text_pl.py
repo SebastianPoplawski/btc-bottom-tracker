@@ -213,3 +213,18 @@ def _num(v) -> str:
         return f"{f:g}"
     except (TypeError, ValueError):
         return str(v)
+
+
+def header_freshness_message(manual_msg: str, price_fetched_at=None,
+                             refresh_min: int = 15) -> str:
+    """Nagłówek świeżości (live): rozdziela cenę na żywo od daty ręcznych wpisów.
+
+    Wcześniej nagłówek pokazywał tylko datę ostatniego RĘCZNEGO wiersza arkusza
+    („Najnowszy odczyt … sprzed N dni"), co wyglądało, jakby cena stała w miejscu,
+    choć karta ceny jest pobierana z API przy każdym odświeżeniu cache."""
+    if price_fetched_at is not None:
+        price_part = (f"Cena BTC i Fear & Greed: na żywo, pobrane "
+                      f"{price_fetched_at.strftime('%d.%m %H:%M')} (odświeżane co {refresh_min} min).")
+    else:
+        price_part = "Cena BTC: brak z API (szczegóły w „Uwagach”)."
+    return f"{price_part} Ręczne wpisy w arkuszu (wieloryby, notatki): {manual_msg}"
