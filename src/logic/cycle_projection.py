@@ -295,3 +295,87 @@ def next_peak_vs_ath_text(state: CycleProjectionState) -> Optional[str]:
     if band.low < ath:
         return "Pasmo kolejnego szczytu obejmuje poziom obecnego ATH."
     return "Całe pasmo kolejnego szczytu leży powyżej obecnego ATH."
+
+
+# --------------------------------------------------------------------------- #
+# Wzrosty dno -> szczyt w poprzednich cyklach (opis historii, bez projekcji)
+# --------------------------------------------------------------------------- #
+_DAYS_PER_MONTH = 365.25 / 12
+
+
+@dataclass(frozen=True)
+class RiseLeg:
+    """Jeden wzrost: dno cyklu -> kolejny szczyt."""
+    label: str
+    bottom_date: date
+    bottom_usd: float
+    peak_date: date
+    peak_usd: float
+
+    @property
+    def multiple(self) -> float:
+        return self.peak_usd / self.bottom_usd
+
+    @property
+    def gain_pct(self) -> float:
+        return (self.multiple - 1.0) * 100.0
+
+    @property
+    def days(self) -> int:
+        return (self.peak_date - self.bottom_date).days
+
+    @property
+    def months(self) -> float:
+        return self.days / _DAYS_PER_MONTH
+
+
+def rise_legs(history: CycleHistory) -> list[RiseLeg]:
+    """Wzrosty dno -> kolejny szczyt (ostatni: dno ostatniego cyklu -> ATH bieżący)."""
+    peaks = list(history.completed[1:]) + [history.current]
+    return [RiseLeg(f"{prev.bottom_date.year}–{nxt.peak_date.year}",
+                    prev.bottom_date, prev.bottom_usd, nxt.peak_date, nxt.peak_usd)
+            for prev, nxt in zip(history.completed, peaks)]
+
+
+@dataclass
+class RiseSummary:
+    legs: list[RiseLeg]
+    shrink_factors: list[float]          # ile razy mniejszy był każdy kolejny mnożnik
+    months_last3: list[float]            # czas dno->szczyt w 3 ostatnich wzrostach
+    rise_band: Optional[Band] = None     # pasmo z ekstrapolacji (z panelu projekcji)
+
+
+def summarize_rises(history: CycleHistory, rise_band: Optional[Band] = None) -> RiseSummary:
+    legs = rise_legs(history)
+    shrink = [a.multiple / b.multiple for a, b in zip(legs, legs[1:])]
+    return RiseSummary(legs, shrink, [l.months for l in legs[-3:]], rise_band)
+
+
+def rise_conclusions(s: RiseSummary) -> list[str]:
+    """Wnioski z historii wzrostów — opisowo, bez rekomendacji i bez ceny docelowej."""
+    out: list[str] = []
+    if s.legs:
+        mult = ", ".join(f"×{l.multiple:.0f}" if l.multiple >= 10 else f"×{l.multiple:.1f}"
+                         for l in s.legs)
+        out.append(f"Mnożniki dno→szczyt w kolejnych cyklach: {mult}. Każdy był wyraźnie "
+                   f"mniejszy od poprzedniego.")
+    if s.shrink_factors:
+        sf = ", ".join(f"{f:.1f}" for f in s.shrink_factors)
+        out.append(f"Kolejny mnożnik był {sf} razy mniejszy od poprzedniego "
+                   f"(ostatnio {s.shrink_factors[-1]:.1f} razy). Spadek jest systematyczny, "
+                   f"ale jego tempo nie jest stałe.")
+    if s.rise_band is not None:
+        out.append(f"Przedłużenie tego wzorca o jeden cykl daje mnożnik ok. "
+                   f"×{s.rise_band.low:.1f}–×{s.rise_band.high:.1f} od dna (metody jak w "
+                   f"panelu projekcji powyżej).")
+    if len(s.months_last3) >= 2:
+        lo, hi = min(s.months_last3), max(s.months_last3)
+        msg = (f"Czas od dna do szczytu był dużo stabilniejszy niż skala wzrostu: w "
+               f"{len(s.months_last3)} ostatnich cyklach {lo:.0f}–{hi:.0f} miesięcy.")
+        if len(s.legs) > len(s.months_last3):
+            first = s.legs[0]
+            msg += f" Najwcześniejszy ({first.label}) trwał {first.months:.0f} mies."
+        out.append(msg)
+    out.append("Dno bieżącego cyklu nie jest potwierdzone, więc baza, od której liczyć "
+               "mnożnik, ani data startu tego zegara nie są znane.")
+    return out

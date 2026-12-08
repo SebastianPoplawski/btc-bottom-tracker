@@ -54,6 +54,11 @@ CYCLE_NOTE = (
     "Panel nie wchodzi do liczników dna ani szczytu."
 )
 CYCLE_SOURCE_HINT = "Dane cykli: data/cycle_history.json (ekstrema dzienne, zaokrąglone)."
+SECTION_CYCLE_RISES = "Wzrosty od dna do szczytu w poprzednich cyklach"
+CYCLE_RISES_NOTE = (
+    "Opis danych historycznych z 4 cykli, nie prognoza ani porada inwestycyjna. Cztery "
+    "obserwacje to za mało na statystykę. Panel nie zmienia progów ani checklisty dna."
+)
 
 GAUGE_BOTTOM_TITLE = "Dno — okno zakupu"
 GAUGE_TOP_TITLE = "Szczyt — okno wyjścia"

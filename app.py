@@ -264,6 +264,9 @@ def main() -> None:
         ui.cycle_projection_panel(cyc_state,
                                   cycle_projection.position_text(cyc_state),
                                   cycle_projection.next_peak_vs_ath_text(cyc_state))
+        rise_sum = cycle_projection.summarize_rises(cyc_state.history, cyc_state.rise_band)
+        ui.cycle_rises_panel(rise_sum, cycle_projection.rise_conclusions(rise_sum),
+                             cyc_state.history.source_note)
         cycle_warnings = list(cyc_state.warnings)
     except Exception as exc:   # zły/brakujący config cykli nie może wywalić strony
         cycle_warnings = [f"Projekcja cykliczna niedostępna ({exc})."]
