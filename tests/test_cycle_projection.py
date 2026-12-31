@@ -129,7 +129,7 @@ def test_no_trade_language_in_texts():
     sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src", "ui"))
     import text_pl as T
     blob = " ".join(filter(None, [cp.position_text(s), cp.next_peak_vs_ath_text(s),
-                                  T.CYCLE_NOTE])).lower()
+                                  cp.step_method_text(s), T.CYCLE_NOTE])).lower()
     for word in ("kup", "sprzedaj", "rekomend"):
         assert word not in blob
     assert "nie prognoz" in blob
@@ -163,3 +163,42 @@ def test_rise_conclusions_without_band():
     s = cp.summarize_rises(cp.parse_cycle_history(raw()))
     txt = " ".join(cp.rise_conclusions(s))
     assert "Przedłużenie" not in txt and "Najwcześniejszy (2011–2013)" in txt
+
+
+# --- krok 30: mnożnik maleje o stałą część ---------------------------------------
+def test_share_extrapolation_exact_and_above_one():
+    # log10: 8, 4, 2 -> każdy o połowę mniejszy -> następny 1 -> ×10
+    m = cp.extrapolate_multiples_share([1e8, 1e4, 1e2])
+    assert all(v == pytest.approx(10.0) for v in m.values())
+    # długie przedłużanie: stały krok schodzi < 1 (sprzeczność), stała część nigdy
+    step, share = [578.6, 129.8, 22.1, 8.16], [578.6, 129.8, 22.1, 8.16]
+    for _ in range(3):
+        step.append(cp.extrapolate_multiples_step(step)["trend_all"])
+        share.append(cp.extrapolate_multiples_share(share)["trend_all"])
+    assert min(step) < 1.0 < min(share)
+
+
+def test_share_extrapolation_rejects_multiple_of_one():
+    with pytest.raises(ValueError, match="większy niż 1"):
+        cp.extrapolate_multiples_share([3.0, 1.0])
+
+
+def test_next_peak_uses_share_and_keeps_step_for_comparison():
+    s = cp.compute_cycle_projection(cp.load_cycle_history())
+    mults = [m for _, m in s.rises]
+    assert s.rise_band.by_method == cp.extrapolate_multiples_share(mults)
+    assert s.rise_band_step.by_method == cp.extrapolate_multiples_step(mults)
+    assert s.next_peak_band_usd.low == pytest.approx(s.bottom_band_usd.low * s.rise_band.low)
+    assert s.next_peak_band_step_usd.high == pytest.approx(
+        s.bottom_band_usd.high * s.rise_band_step.high)
+    assert "53–110 tys. USD" in cp.step_method_text(s)
+
+
+def test_new_method_can_still_land_below_ath():
+    # Metoda nie gwarantuje nowego ATH: głębokie dna i małe mnożniki dają pasmo poniżej.
+    r = raw()
+    for c, low in zip(r["completed_cycles"], (20, 300, 4000, 25000)):
+        c["bottom_usd"] = low
+    r["current_cycle"]["peak_usd"] = 60000
+    s = cp.compute_cycle_projection(cp.parse_cycle_history(r))
+    assert s.next_peak_band_usd.low < 60000

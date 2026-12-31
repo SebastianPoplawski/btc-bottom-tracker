@@ -1,7 +1,7 @@
 # STATUS / Handover — BTC Bottom Tracker
 
-> Plik przekazania stanu między czatami w Projekcie. **Stan na 2026-12-08: kroki 00–29
-> w kodzie, 242 testy zielone.** Dashboard działa w trybie LIVE na Streamlit Community
+> Plik przekazania stanu między czatami w Projekcie. **Stan na 2026-12-31: kroki 00–30
+> w kodzie, 248 testów zielonych.** Dashboard działa w trybie LIVE na Streamlit Community
 > Cloud: https://btc-bottom-tracker-n5nan3lmjyvhyhcwprxqer.streamlit.app/ — repo PUBLICZNE.
 > Warstwa sprzedaży + makro (v13, kroki 13–19) działa na live od ~września 2026 (alerty
 > licznika szczytu #5/#6). Cron `ingest-daily` codziennie dopisuje odczyt do BigQuery;
@@ -9,7 +9,7 @@
 > ETF (SoSoValue — po dodaniu klucza `SOSOVALUE_API_KEY`). Ręcznie zostaje tylko
 > ocena wielorybów (`whale_accumulating`) — świadomie, patrz krok 26.
 > Architektura i instrukcje: README.md + docs/SETUP_GCP.md.
-> Ostatnia aktualizacja: 2026-12-06.
+> Ostatnia aktualizacja: 2026-12-31.
 
 ---
 
@@ -387,6 +387,18 @@
         cyklu niepotwierdzone, więc baza mnożnika nieznana. Źródło z `_meta.zrodlo` w podpisie.
       - Opis historii, nie prognoza; nie zmienia progów ani checklisty dna.
       - Testy: +3 w `tests/test_cycle_projection.py`. **242 testy zielone.**
+- [x] **30 — Zmiana liczenia pasma kolejnego szczytu** — ZROBIONE (2026-12-31, prośba Sebastiana):
+      - Mnożnik dno→szczyt maleje teraz o stałą CZĘŚĆ (ekstrapolacja log10(log10 m)), nie o stały
+        KROK (log10 m, kroki 28–29). Powód: stały krok przedłużony o 1–2 cykle daje mnożnik < 1,
+        czyli „szczyt" poniżej dna. Baza (pasmo dna) i 4 metody bez zmian.
+      - Wynik: ×3.9–×4.3 → ~130–159 tys. USD; stara metoda ×1.6–×3.0 → 53–110 tys. (zostaje
+        w panelu jako porównanie: `step_method_text`, pola `*_step`).
+      - Zmiana zrobiona PO zobaczeniu wyniku, więc jest opisana w panelu. Sprawdzian wsteczny
+        niejednoznaczny: szczyt 2025 (×8.2) trafia nowa (×7.2–9.3), stara daje ×3.8–4.5;
+        szczyt 2021 (×22) bliżej starej (×29) niż nowej (×41). Dopasowanie R² prawie równe.
+      - Kontekst jak dotąd: poza composite, bez wpływu na progi i checklistę.
+        To samo założenie co `fixed_share` w macro-technical-filter.
+      - Testy: +4 (`tests/test_cycle_projection.py`). **248 testów zielonych.**
 
 ---
 

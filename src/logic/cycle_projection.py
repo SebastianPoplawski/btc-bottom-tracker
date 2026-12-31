@@ -7,6 +7,11 @@ Panel „Projekcja cykliczna": spadki BTC od szczytu do dna malały z cyklu na c
   * pasmo spadku od ATH bieżącego cyklu -> pasmo ceny dna,
   * pasmo mnożnika dno->szczyt -> pasmo kolejnego szczytu (liczone od pasma dna).
 
+Mnożniki (krok 30, zmiana z 2026-12-31): każdy wzrost maleje o podobną CZĘŚĆ (logarytm
+mnożnika kurczy się proporcjonalnie), a nie o stały KROK. Stały krok po 1–2 cyklach
+daje mnożnik < 1, czyli „szczyt" poniżej dna, od którego się go liczy — sprzeczność
+z definicją. Pasmo starej metody zostaje w stanie jako porównanie.
+
 CZYSTA logika: bez Streamlita i bez sieci. Dane cykli w `data/cycle_history.json`
 (konfiguracja, nie kod). Panel to KONTEKST — nie wchodzi do composite dna/szczytu.
 Ekstrapolacja z 4 punktów: pokazuje zakres wynikający z wzorca, nie prognozę.
@@ -153,6 +158,23 @@ def extrapolate_next(values: list[float]) -> dict[str, float]:
     return {k: out[k] for k in METHOD_LABELS if k in out}
 
 
+def extrapolate_multiples_step(multiples: list[float]) -> dict[str, float]:
+    """Stara metoda (kroki 28–29): log10 mnożnika maleje o stały krok; może dać < 1."""
+    return {k: 10 ** v for k, v in extrapolate_next([math.log10(m) for m in multiples]).items()}
+
+
+def extrapolate_multiples_share(multiples: list[float]) -> dict[str, float]:
+    """Metoda obecna (krok 30): log10 mnożnika maleje o stałą część.
+
+    Ekstrapolacja liniowa log10(log10(m)); wynik dąży do 1, ale zawsze jest > 1.
+    To samo `fixed_share` co w macro-technical-filter (mtf.site.pages.crypto).
+    """
+    if min(multiples) <= 1.0:
+        raise ValueError("Mnożnik dno→szczyt musi być większy niż 1.")
+    return {k: 10 ** (10 ** v) for k, v in extrapolate_next(
+        [math.log10(math.log10(m)) for m in multiples]).items()}
+
+
 def rise_multiples(history: CycleHistory) -> list[tuple[str, float]]:
     """Mnożniki dno -> kolejny szczyt (ostatni: dno ostatniego cyklu -> ATH bieżący)."""
     peaks = [c for c in history.completed[1:]] + [history.current]
@@ -179,6 +201,8 @@ class CycleProjectionState:
     bottom_band_usd: Band                            # cena dna
     rise_band: Band                                  # mnożnik dno->szczyt
     next_peak_band_usd: Band                         # cena kolejnego szczytu
+    rise_band_step: Band                             # mnożnik starą metodą (porównanie)
+    next_peak_band_step_usd: Band                    # szczyt starą metodą (porównanie)
     current_price: Optional[float] = None
     current_drawdown_pct: Optional[float] = None
     low_so_far_usd: Optional[float] = None
@@ -228,22 +252,23 @@ def compute_cycle_projection(
         {k: cur.peak_usd * (1 - v / 100.0) for k, v in dd_methods.items()},
     )
 
-    # Mnożniki malały wykładniczo -> ekstrapolacja w log10.
+    # Pasmo szczytu = pasmo dna x pasmo mnożnika (najniższe x najniższe .. najwyższe x najwyższe).
+    def _peak_bands(methods: dict[str, float]) -> tuple[Band, Band]:
+        rise = Band(min(methods.values()), max(methods.values()), methods)
+        return rise, Band(bottom_band.low * rise.low, bottom_band.high * rise.high,
+                          {k: bottom_band.by_method[k] * m for k, m in methods.items()
+                           if k in bottom_band.by_method})
+
     rises = rise_multiples(history)
-    log_methods = extrapolate_next([math.log10(m) for _, m in rises])
-    rise_methods = {k: 10 ** v for k, v in log_methods.items()}
-    rise_band = Band(min(rise_methods.values()), max(rise_methods.values()), rise_methods)
-    if rise_band.low < 1.0:
-        warnings.append("Ekstrapolacja mnożnika dno→szczyt daje wartość < 1× — wzorzec "
-                        "malejących wzrostów się wyczerpuje; pasmo szczytu mało miarodajne.")
-    next_peak = Band(bottom_band.low * rise_band.low, bottom_band.high * rise_band.high,
-                     {k: bottom_band.by_method[k] * rise_methods[k]
-                      for k in rise_methods if k in bottom_band.by_method})
+    multiples = [m for _, m in rises]
+    rise_band, next_peak = _peak_bands(extrapolate_multiples_share(multiples))
+    rise_step, next_peak_step = _peak_bands(extrapolate_multiples_step(multiples))
 
     state = CycleProjectionState(
         history=history, drawdowns=drawdowns, rises=rises,
         drawdown_band=dd_band, bottom_band_usd=bottom_band,
-        rise_band=rise_band, next_peak_band_usd=next_peak, warnings=warnings,
+        rise_band=rise_band, next_peak_band_usd=next_peak,
+        rise_band_step=rise_step, next_peak_band_step_usd=next_peak_step, warnings=warnings,
     )
 
     ref = as_of or date.today()
@@ -294,7 +319,22 @@ def next_peak_vs_ath_text(state: CycleProjectionState) -> Optional[str]:
                 "malejących wzrostów się utrzymał, następny szczyt nie przebiłby ATH.")
     if band.low < ath:
         return "Pasmo kolejnego szczytu obejmuje poziom obecnego ATH."
-    return "Całe pasmo kolejnego szczytu leży powyżej obecnego ATH."
+    return (f"Całe pasmo kolejnego szczytu leży powyżej obecnego ATH; jego dolna krawędź "
+            f"o {(band.low / ath - 1) * 100:.0f}%.")
+
+
+def step_method_text(state: CycleProjectionState) -> str:
+    """Porównanie z poprzednią metodą liczenia mnożnika (jawnie, obok nowego pasma)."""
+    r, p = state.rise_band_step, state.next_peak_band_step_usd
+
+    def _k(v: float) -> str:
+        return f"{v / 1000:.0f}"
+
+    return (f"Zmiana metody 2026-12-31: wcześniej zakładaliśmy, że mnożnik maleje o stały krok, "
+            f"co dawało ×{r.low:.1f}–×{r.high:.1f} i szczyt {_k(p.low)}–{_k(p.high)} tys. USD. "
+            f"Przedłużana dalej, tamta metoda schodzi poniżej ×1, czyli do „szczytu” niższego "
+            f"niż dno. Teraz mnożnik maleje o stałą część. Obie metody pasują do tych samych "
+            f"4 punktów, więc wynik zależy od tego założenia.")
 
 
 # --------------------------------------------------------------------------- #

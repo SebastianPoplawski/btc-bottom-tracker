@@ -272,7 +272,8 @@ def main() -> None:
             as_of=date.today(), price_history=data["history_df"])
         ui.cycle_projection_panel(cyc_state,
                                   cycle_projection.position_text(cyc_state),
-                                  cycle_projection.next_peak_vs_ath_text(cyc_state))
+                                  cycle_projection.next_peak_vs_ath_text(cyc_state),
+                                  cycle_projection.step_method_text(cyc_state))
         rise_sum = cycle_projection.summarize_rises(cyc_state.history, cyc_state.rise_band)
         ui.cycle_rises_panel(rise_sum, cycle_projection.rise_conclusions(rise_sum),
                              cyc_state.history.source_note)

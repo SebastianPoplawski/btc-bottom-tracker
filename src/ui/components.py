@@ -493,7 +493,8 @@ def cycle_drawdown_fig(state: Any):
 
 
 def cycle_projection_panel(state: Any, position_msg: Optional[str] = None,
-                           next_peak_msg: Optional[str] = None) -> None:
+                           next_peak_msg: Optional[str] = None,
+                           method_msg: Optional[str] = None) -> None:
     st.subheader(T.SECTION_CYCLE)
     cur = state.history.current
 
@@ -519,6 +520,8 @@ def cycle_projection_panel(state: Any, position_msg: Optional[str] = None,
         st.write(position_msg)
     if next_peak_msg:
         st.write(next_peak_msg)
+    if method_msg:
+        st.caption(method_msg)
 
     c1, c2 = st.columns([3, 2])
     with c1:
